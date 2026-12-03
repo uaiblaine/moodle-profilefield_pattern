@@ -19,6 +19,7 @@
 /.mdlshield           export-ignore
 /.moodle-plugin-ci.yml export-ignore
 /.phpcsignore         export-ignore
+/.camp                export-ignore
 /CLAUDE.md            export-ignore
 /docs                 export-ignore
 /mutations            export-ignore

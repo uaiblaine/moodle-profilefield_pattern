@@ -1,0 +1,69 @@
+[
+  {
+    "name": "profile-page",
+    "user": "pfpdemo.maya",
+    "theme": "boost",
+    "url": "/user/profile.php?id=1827985",
+    "caption": "The values on a user's profile page, shown formatted",
+    "camp": true,
+    "viewport": "1440x900"
+  },
+  {
+    "name": "edit-profile",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/user/editadvanced.php?id=1827985",
+    "caption": "A user's edit form, where each Pattern field formats the value as it is typed",
+    "camp": true,
+    "viewport": "1440x1400",
+    "clip": "#id_category_4",
+    "pad": 0,
+    "actions": [
+      {
+        "click": ".collapseexpand"
+      },
+      {
+        "wait": 600
+      }
+    ]
+  },
+  {
+    "name": "field-settings",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/user/profile/index.php",
+    "caption": "The settings of a Pattern field: format, custom mask, regular expression and how the value is stored",
+    "camp": true,
+    "actions": [
+      {
+        "click": "a[data-action=\"editfield\"][data-id=\"6\"]"
+      },
+      {
+        "wait-for": ".modal.show form"
+      },
+      {
+        "click": ".modal.show a.fheader"
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "wait": 800
+      }
+    ],
+    "viewport": "1440x1440",
+    "clip": ".modal.show .modal-content",
+    "pad": 8
+  },
+  {
+    "name": "profile-fields",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/user/profile/index.php",
+    "caption": "Three Pattern profile fields in their own Staff records category",
+    "camp": true,
+    "viewport": "1440x900",
+    "clip": "#category-4",
+    "pad": 16
+  }
+]
