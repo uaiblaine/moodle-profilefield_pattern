@@ -1,0 +1,40 @@
+# CAMP listing (camp-registry.org): read with its screenshots from git at each `v*` tag.
+# Validate with `mdl camp lint`; the screenshots block is rewritten by `mdl shots` from
+# docs/screenshots/shots.json. Template: moodle-dev/templates/camp/listing.yml.
+name: Pattern profile field
+summary: A user profile field with an input mask and validation (CPF, CNPJ, CEP, Brazilian phones or your own mask and regular expression).
+description: |
+  A user profile field type that behaves like core's "Text input", formats the value while the
+  user types and validates it on the server before it is stored. It uses the rules of the Pattern
+  custom field (`customfield_pattern`), so a profile field and a course custom field with the same
+  settings accept, store and show the same values.
+
+  - **Formats**: CPF and CNPJ (numeric and alphanumeric, with check digits), CEP, Brazilian phone
+    numbers, or a custom mask and an optional regular expression with its own error message.
+  - **Store as**: the formatted value or the typed characters only; values are shown formatted on
+    the profile page, in report builder and in data exports.
+  - **Checked everywhere users type**: profile forms, "Add a new user", signup and upload users
+    refuse a value the pattern rejects. Paths that core does not validate (web services, mapped
+    authentication attributes) refuse to store such a value and keep the previous one.
+
+  Requires Moodle 5.2 and `customfield_pattern` 2026042000 or later (its 5.2 branch). No
+  capabilities, no site settings and no external service. It owns no tables: the field's settings
+  live in `user_info_field` and the values in `user_info_data`, which Moodle removes with the user
+  or the field. The privacy provider exports and deletes a user's values of pattern fields.
+  Changing a field's format, mask or storage format queues an adhoc task that rewrites stored
+  values on the next cron run.
+labels:
+  - fully-free
+links:
+  docs: https://github.com/uaiblaine/moodle-profilefield_pattern#readme
+  issues: https://github.com/uaiblaine/moodle-profilefield_pattern/issues
+  changelog: https://github.com/uaiblaine/moodle-profilefield_pattern/blob/MOODLE_502_STABLE/CHANGELOG.md
+screenshots:
+  - path: docs/screenshots/camp/01-profile-page.png
+    caption: "The values on a user's profile page, shown formatted"
+  - path: docs/screenshots/camp/02-edit-profile.png
+    caption: "A user's edit form, where each Pattern field formats the value as it is typed"
+  - path: docs/screenshots/camp/03-field-settings.png
+    caption: "The settings of a Pattern field: format, custom mask, regular expression and how the value is stored"
+  - path: docs/screenshots/camp/04-profile-fields.png
+    caption: "Three Pattern profile fields in their own Staff records category"
