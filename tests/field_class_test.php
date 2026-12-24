@@ -513,12 +513,17 @@ final class field_class_test extends \advanced_testcase {
      * A user without a value gets the default stored when the form is saved with it.
      */
     public function test_an_untouched_default_is_stored(): void {
+        global $DB;
+
         $this->resetAfterTest();
         $this->create_field(['preset' => 'cpf', 'storeformat' => 'raw'], ['defaultdata' => self::CPF_RAW]);
         $user = $this->getDataGenerator()->create_user();
+        // The row itself: core reads the default for a user who has none.
+        $stored = static fn(): array => array_values($DB->get_fieldset('user_info_data', 'data', ['userid' => $user->id]));
+        $this->assertSame([], $stored());
 
         $this->save((int) $user->id, self::CPF);
-        $this->assertSame(self::CPF_RAW, profile_user_record($user->id, false)->doc);
+        $this->assertSame([self::CPF_RAW], $stored());
     }
 
     /**
