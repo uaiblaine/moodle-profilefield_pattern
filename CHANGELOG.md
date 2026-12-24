@@ -20,7 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `0999999999`, the stored `011112222` could be rewritten as `0011112222`; after `0(99) 9999-9999` became `(99) 99999-9999`, the next
   change of any setting could turn `0(62) 4502-2464` into `(06) 24502-2464`. A value is now rewritten only when the earlier
   settings that would store it exactly as it is read the same characters in it. They are remembered, in `param4` of the
-  field, while such a value is left, so correcting a wrong setting still rewrites what the wrong one left.
+  field, while such a value is left, so correcting a wrong setting still rewrites what the wrong one left. A value that the
+  current mask shows unchanged, with all its letters and digits for typed characters, belongs to the current settings
+  (`2026/0123` after `2026/9999` became `9999/9999`). Text typed while the format was "None" is read as if it were
+  typed under the new mask.
 - **Saving a profile does not rewrite a value nobody touched**, which the current mask could read as another one when it
   was stored under an earlier mask.
 - **A value of only spaces no longer fails a unique field on MySQL or MariaDB**, where it compares equal to the empty

@@ -35,7 +35,7 @@ use profilefield_pattern\local\config;
  * them as a character of the value. Nothing on the row says which settings those were, so a value is read by all the
  * earlier settings that would store it exactly as it is, and rewritten only when they read the same characters in it.
  * Settings are remembered (`param4` of the field) while a value they may have stored is still in their shape,
- * whether the current settings reject it or read it differently: later settings may take it.
+ * whether the current settings reject it or read it differently ({@see self::is_settled()}): later settings may take it.
  *
  * Custom data: `fieldid`, and `previous`, the settings before the change (absent in a task queued
  * by an earlier version).
@@ -171,7 +171,8 @@ class renormalise_values extends \core\task\adhoc_task {
     /**
      * What each of the earlier settings that may have stored a value reads in it
      *
-     * Without a mask a value was stored as it was typed, whatever it is: it is read in either shape of the current mask.
+     * Without a mask a value was stored as it was typed, whatever it is: the current mask reads it as if it were typed
+     * now. Where an earlier mask stores it exactly so, that mask says more, unless it is in a shape of the current one too.
      *
      * @param array $earlier see {@see self::earlier_settings()}
      * @param array $config the current configuration
@@ -180,12 +181,19 @@ class renormalise_values extends \core\task\adhoc_task {
      */
     private static function readings(array $earlier, array $config, string $stored): array {
         $readings = [];
+        $free = null;
         foreach ($earlier as $key => $settings) {
-            $free = !api::masks($settings);
-            $characters = $free ? self::characters($config, $stored, true) : self::characters($settings, $stored);
-            if ($free || $characters !== null) {
+            if (!api::masks($settings)) {
+                $free = $key;
+                continue;
+            }
+            $characters = self::characters($settings, $stored);
+            if ($characters !== null) {
                 $readings[$key] = $characters;
             }
+        }
+        if ($free !== null) {
+            $readings[$free] = self::characters($config, $stored, $readings ? ['masked', 'raw'] : []);
         }
         return $readings;
     }
@@ -242,10 +250,11 @@ class renormalise_values extends \core\task\adhoc_task {
     }
 
     /**
-     * Whether a value the current settings store as it is can only be theirs
+     * Whether a value the current settings store as it is belongs to them, so that no earlier ones are needed for it
      *
-     * Not when earlier settings read other characters in it: they may have stored it. Nor without a mask, which says
-     * nothing about the shape a value is in.
+     * It does when the earlier settings read the same characters in it, and when the current ones show it unchanged and
+     * take all its letters and digits for characters, none for a literal: whichever settings stored it, it is now what
+     * they say it is. Never without a mask, which says nothing about the shape a value is in.
      *
      * @param array $config the current configuration
      * @param string $stored the stored value
@@ -253,22 +262,28 @@ class renormalise_values extends \core\task\adhoc_task {
      * @return bool
      */
     private static function is_settled(array $config, string $stored, array $readings): bool {
-        return api::masks($config) && self::agreed([...array_values($readings), self::characters($config, $stored) ?? '']) !== null;
+        if (!api::masks($config)) {
+            return false;
+        }
+        $characters = self::characters($config, $stored) ?? '';
+        return self::agreed([...array_values($readings), $characters]) !== null
+            || ($characters === preg_replace('/[^0-9A-Za-z]/', '', $stored) && api::format($config, $stored) === $stored);
     }
 
     /**
-     * The characters some settings store of a value, without the literals of their mask
+     * The characters some settings read in a value, without the literals of their mask
      *
-     * Only a value in the one shape the settings store, formatted or typed characters only, was stored under them.
+     * Only a value in the one shape settings store, formatted or typed characters only, was stored under them.
      * Any other was stored under other settings, however well the mask can read it, and what it reads may be a
      * literal of the earlier mask.
      *
      * @param array $config a configuration with a mask
      * @param string $stored the stored value
-     * @param bool $eithershape whether to take both shapes of the mask, whichever the settings store
-     * @return string|null null when the settings did not store the value
+     * @param array|null $storeformats the "Store as" values whose shape the value may be in, empty for whatever the mask
+     *      takes, null for the one of the configuration
+     * @return string|null null when the mask rejects the value, or it is in another shape
      */
-    private static function characters(array $config, string $stored, bool $eithershape = false): ?string {
+    private static function characters(array $config, string $stored, ?array $storeformats = null): ?string {
         $mask = array_intersect_key($config, ['preset' => true, 'mask' => true]);
         $shown = api::format($config, $stored);
         if (api::validate($mask, $shown) !== null) {
@@ -276,8 +291,11 @@ class renormalise_values extends \core\task\adhoc_task {
         }
         $formatted = api::normalise($mask, $shown);
         $characters = api::normalise(['storeformat' => 'raw'] + $mask, $formatted);
-        $shapes = $eithershape ? [$formatted, $characters] : [api::normalise($config, $formatted)];
-        return in_array(strtoupper($stored), array_map('strtoupper', $shapes), true) ? $characters : null;
+        $shapes = array_map(
+            fn($storeformat): string => strtoupper(api::normalise(['storeformat' => $storeformat] + $mask, $formatted)),
+            $storeformats ?? [$config['storeformat'] ?? '']
+        );
+        return $shapes === [] || in_array(strtoupper($stored), $shapes, true) ? $characters : null;
     }
 
     /**

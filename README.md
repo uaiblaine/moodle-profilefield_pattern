@@ -117,10 +117,18 @@ may still be in the shape of. It rewrites a value only when it is exactly what s
 they all read the same characters in it, upper or lower case aside: `abc-1234`, stored under `AAA-9999`, becomes `ABC-1234`
 under `***-9999`. So a value that a wrong setting rejects is rewritten once the setting is
 corrected. Any other value is left as it is: one the new settings reject, one a user saves while the task runs, one no
-remembered settings store, and one they or the current settings read differently (`06245022464`, stored under `09999999999`, is not
-taken for a number typed under `(99) 99999-9999`). So is every value the new settings accept when the format is changed to
+remembered settings store, and one they read differently (`06245022464`, stored under `09999999999`, is not
+taken for a number typed under `(99) 99999-9999`).
+
+Earlier settings are forgotten once their values belong to the current ones. A value does when both read the same
+characters in it, and also when the current mask shows it unchanged and takes all its letters and digits for typed
+characters. So widening a mask redefines its values: once cron has run after `2026/9999` became `9999/9999`,
+`2026/0123` holds the characters `20260123`, and the next change of the punctuation or of "Store as" rewrites it like any other.
+
+Every value the new settings accept is left as it is when the format is changed to
 "None": a field that stored typed characters only then shows them without punctuation. When the format was "None" before,
-both shapes of the new mask are rewritten. Saving a profile with a value nobody touched does not rewrite it either.
+a value no earlier mask stored is read as if it were typed under the new mask now: `529 982 247 25` and `529982247-25` both become
+`529.982.247-25` under CPF. Saving a profile with a value nobody touched does not rewrite it either.
 
 Settings changed under a version older than 2026100501 are not remembered: "Troubleshooting" says how to repair the
 values they left.
@@ -137,6 +145,8 @@ Troubleshooting
   profile again**: after a change of settings the adhoc task rewrites the stored values that the new ones accept (run
   cron, or `admin/cli/adhoc_task.php --execute`). When a setting was wrong, correct it and run cron again. Any other is
   shown as stored, and one they reject must be corrected on the next save of that profile, unless the field is locked.
+- **Values keep an earlier shape after a mask changed twice before cron ran**: the masks may read different characters
+  in them. Go back to the mask that shows them right, run cron, change the mask again and run cron.
 - **Two users hold the same unique value in different shapes**: the settings were changed under a version that did not
   remember them. Change "Store as", save, change it back and save, then run cron. Typing the value again is not enough:
   the form shows it as it already is, and nothing is saved. Do not do this on a field whose mask changed under such a

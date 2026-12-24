@@ -300,6 +300,35 @@ final class renormalise_values_test extends \advanced_testcase {
             'control: the same before one cron run' => [
                 $old, [[['mask' => $new], ['mask' => '99 9999 9999']]], $left, '62 4502 2464',
             ],
+            'a literal widened into tokens, then other punctuation' => [
+                '2026/9999', [[['mask' => '9999/9999']], [['mask' => '9999-9999']]], '2026/0123', '2026-0123',
+            ],
+            'a prefix widened into tokens, then typed characters only' => [
+                '+55 (99) 99999-9999', [[['mask' => '+99 (99) 99999-9999']], [['storeformat' => 'raw']]],
+                '+55 (11) 99123-4567', '5511991234567',
+            ],
+            'control: a prefix both masks have' => [
+                '+55 (99) 99999-9999', [[['mask' => '+55 99 99999 9999']], [['storeformat' => 'raw']]],
+                '+55 (11) 99123-4567', '11991234567',
+            ],
+            'a value left behind by two masks before one cron run, after the mask that shows it unchanged' => [
+                '2026/9999',
+                [[['mask' => '9999/9999'], ['mask' => '9999-9999']], [['mask' => '9999/9999']], [['mask' => '9999-9999']]],
+                '2026/0123', '2026-0123',
+            ],
+            'a formatted value where typed characters are stored, formatted values stored in between' => [
+                '0-99', [[['mask' => '9-99', 'storeformat' => 'raw']], [['storeformat' => 'masked']], [['storeformat' => 'raw']]],
+                '0-62', '062',
+            ],
+            'a value shown unchanged by a mask that takes its first digit for a literal' => [
+                '9999', [[['mask' => '0999']], [['mask' => '9.99|99-99']]], '0123', '0123',
+            ],
+            'the format removed in between, a new mask that could take the literal for a digit' => [
+                $old, [[['preset' => 'none']], [['preset' => 'phone_br']]], $left, '(62) 4502-2464',
+            ],
+            'the format removed in between, a new mask with a reading for either' => [
+                '0999', [[['preset' => 'none']], [['preset' => 'custom', 'mask' => '9.99|99-99']]], '0123', '0123',
+            ],
             'control: back to the first mask' => [$old, [[['mask' => $new]], [['mask' => $old]]], $left, $left],
         ];
     }
@@ -335,6 +364,83 @@ final class renormalise_values_test extends \advanced_testcase {
         }
         ob_end_clean();
         $this->assertSame($expected, $this->stored($field, $user));
+    }
+
+    /**
+     * Text typed while the field had no format, and the format it gets.
+     *
+     * @return array
+     */
+    public static function free_text_provider(): array {
+        $prefixed = ['preset' => 'custom', 'mask' => '+55 (99) 99999-9999'];
+        return [
+            'spaces for the punctuation' => [['preset' => 'cpf'], '529 982 247 25', '529.982.247-25'],
+            'part of the punctuation' => [['preset' => 'cpf'], '529982247-25', '529.982.247-25'],
+            'the same, typed characters only from now on' => [
+                ['preset' => 'cpf', 'storeformat' => 'raw'], '529982247-25', '52998224725',
+            ],
+            'a phone number without parentheses' => [['preset' => 'phone_br'], '11 99123-4567', '(11) 99123-4567'],
+            'a phone number without the space' => [['preset' => 'phone_br'], '(11)99123-4567', '(11) 99123-4567'],
+            'the prefix typed, without punctuation' => [$prefixed, '5511991234567', '+55 (11) 99123-4567'],
+            'the prefix left out' => [$prefixed, '(11) 99123-4567', '+55 (11) 99123-4567'],
+            'control: wrong check digits' => [['preset' => 'cpf'], '529 982 247 26', '529 982 247 26'],
+            'control: a value that can be read in two ways' => [
+                ['preset' => 'custom', 'mask' => '5599999999999'], '55119912345', '55119912345',
+            ],
+            'control: other text' => [['preset' => 'cpf'], 'not known', 'not known'],
+        ];
+    }
+
+    /**
+     * Text typed while the field had no format is read as if it were typed now.
+     *
+     * @param array $settings the format the field gets
+     * @param string $value the stored value
+     * @param string $expected the value after the task
+     */
+    #[DataProvider('free_text_provider')]
+    public function test_text_typed_without_a_format(array $settings, string $value, string $expected): void {
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'none']);
+        $user = $this->store($field, $value);
+
+        $this->define($field, $settings);
+        ob_start();
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame($expected, $this->stored($field, $user));
+    }
+
+    /**
+     * Values of earlier settings are in use for the current ones: a unique field refuses them in the new shape.
+     */
+    public function test_a_value_of_earlier_settings_is_in_use_in_the_new_shape(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'none']);
+        $DB->set_field('user_info_field', 'forceunique', 1, ['id' => $field->id]);
+        $this->store($field, '529 982 247 25');
+        $other = $this->getDataGenerator()->create_user();
+        $validate = fn(string $value) => profile_validation((object) ['id' => $other->id, 'profile_field_cpf' => $value], []);
+        $inuse = ['profile_field_cpf' => get_string('valuealreadyused')];
+
+        ob_start();
+        $this->define($field, ['preset' => 'cpf']);
+        $this->runAdhocTasks(renormalise_values::class);
+        $this->assertSame($inuse, $validate('529.982.247-25'));
+        $this->assertSame([], $validate('111.444.777-35'), 'Control: another value is free');
+
+        // One saved under a mask that took more characters than the one before it.
+        $this->define($field, ['preset' => 'custom', 'mask' => '2026/9999']);
+        $this->runAdhocTasks(renormalise_values::class);
+        $this->store($field, '2026/0123');
+        $this->define($field, ['preset' => 'custom', 'mask' => '9999/9999']);
+        $this->runAdhocTasks(renormalise_values::class);
+        $this->define($field, ['preset' => 'custom', 'mask' => '9999-9999']);
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame($inuse, $validate('2026-0123'));
+        $this->assertSame([], $validate('2027-0123'), 'Control: another value is free');
     }
 
     /**
