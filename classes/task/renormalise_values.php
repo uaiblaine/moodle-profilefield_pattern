@@ -109,16 +109,12 @@ class renormalise_values extends \core\task\adhoc_task {
             if (trim($stored) === '') {
                 continue;
             }
-            if (api::validate($config, $stored) !== null) {
+            $normalised = self::new_shape($previous, $config, $stored);
+            if ($normalised === null) {
                 $rejected++;
                 continue;
             }
-            $normalised = api::normalise($config, $stored);
             if ($normalised !== $stored) {
-                if (!self::same_characters($previous, $config, $stored)) {
-                    $rejected++;
-                    continue;
-                }
                 $this->rewrite_value((int) $row->id, $stored, $normalised);
                 $rewritten++;
             }
@@ -130,6 +126,29 @@ class renormalise_values extends \core\task\adhoc_task {
     }
 
     /**
+     * A stored value in the shape the current settings store
+     *
+     * Read as the previous settings showed it first: only they know that a raw value has no literals.
+     *
+     * @param array $previous the configuration before the change
+     * @param array $config the current configuration
+     * @param string $stored the stored value
+     * @return string|null null when the current settings reject the value or misread it
+     */
+    private static function new_shape(array $previous, array $config, string $stored): ?string {
+        foreach ([api::format($previous, $stored), $stored] as $value) {
+            if (api::validate($config, $value) !== null) {
+                continue;
+            }
+            $normalised = api::normalise($config, $value);
+            if (self::same_characters($previous, $config, $stored, $normalised)) {
+                return $normalised;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Whether the current settings take the same characters out of a stored value as the previous ones did
      *
      * Settings without a mask, and a value the previous mask does not take, leave nothing to compare with.
@@ -137,17 +156,18 @@ class renormalise_values extends \core\task\adhoc_task {
      * @param array $previous the configuration before the change
      * @param array $config the current configuration
      * @param string $stored the stored value
+     * @param string $normalised the value in the shape the current settings store
      * @return bool
      */
-    private static function same_characters(array $previous, array $config, string $stored): bool {
-        $mask = array_intersect_key($previous, ['preset' => true, 'mask' => true]);
+    private static function same_characters(array $previous, array $config, string $stored, string $normalised): bool {
+        $raw = ['storeformat' => 'raw'];
+        $mask = $raw + array_intersect_key($previous, ['preset' => true, 'mask' => true]);
         if (!api::masks($mask) || !api::masks($config) || api::validate($mask, $stored) !== null) {
             return true;
         }
-        $raw = ['storeformat' => 'raw'];
-        // Shown under the previous settings first: a raw value has no literals, whatever it begins with.
+        // Shown under its own settings first: a raw value has no literals, whatever it begins with.
         $before = api::normalise($raw + $previous, api::format($previous, $stored));
-        return strcasecmp($before, api::normalise($raw + $config, $stored)) === 0;
+        return strcasecmp($before, api::normalise($raw + $config, api::format($config, $normalised))) === 0;
     }
 
     /**
