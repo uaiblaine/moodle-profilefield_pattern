@@ -18,8 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   settings are saved, and one task at a time works on a field. A change of the character limit queues it too.
 - **That task no longer takes a literal of an earlier mask for part of a value.** After `099999999` became
   `0999999999`, the stored `011112222` could be rewritten as `0011112222`; after `0(99) 9999-9999` became `(99) 99999-9999`, the next
-  change of any setting could turn `0(62) 4502-2464` into `(06) 24502-2464`. A value is now rewritten only when the earlier
-  settings that would store it exactly as it is read the same characters in it. They are remembered, in `param4` of the
+  change of any setting could turn `0(62) 4502-2464` into `(06) 24502-2464`. A value is now rewritten when
+  only its punctuation changes, or when the earlier settings that would store it exactly as it is all lead to the same new
+  value. Letters and digits of the mask are put in or taken out, never replaced: `2026/0123` stays as it is when `2026/9999`
+  becomes `2027/9999`. The earlier settings are remembered, in `param4` of the
   field, while such a value is left, so correcting a wrong setting still rewrites what the wrong one left. A value that the
   current mask shows unchanged, with all its letters and digits for typed characters, belongs to the current settings
   (`2026/0123` after `2026/9999` became `9999/9999`). Text typed while the format was "None" is read as if it were

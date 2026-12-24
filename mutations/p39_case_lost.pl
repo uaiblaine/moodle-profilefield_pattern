@@ -1,2 +1,2 @@
 # renormalise_values: the reading in upper case wins.
-s~rsort\(\$readings, SORT_STRING\);~sort(\$readings, SORT_STRING);~s;
+s~rsort\(\$texts, SORT_STRING\);~sort(\$texts, SORT_STRING);~s;

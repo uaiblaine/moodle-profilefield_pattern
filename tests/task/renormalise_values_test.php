@@ -330,6 +330,59 @@ final class renormalise_values_test extends \advanced_testcase {
                 '0999', [[['preset' => 'none']], [['preset' => 'custom', 'mask' => '9.99|99-99']]], '0123', '0123',
             ],
             'control: back to the first mask' => [$old, [[['mask' => $new]], [['mask' => $old]]], $left, $left],
+            'the year of a mask replaced' => ['2026/9999', [[['mask' => '2027/9999']]], '2026/0123', '2026/0123'],
+            'control: only its punctuation replaced' => ['2026/9999', [[['mask' => '2026-9999']]], '2026/0123', '2026-0123'],
+            'control: the year taken out' => ['2026/9999', [[['mask' => '9999']]], '2026/0123', '0123'],
+            'control: a year put in' => ['9999', [[['mask' => '2027/9999']]], '0123', '2027/0123'],
+            'a value in the shape of a later alternative' => ['9-9-99', [[['mask' => '99-99|9-9-99']]], '1-2-34', '1-2-34'],
+            'the format removed, punctuation at one end only' => ['#9999', [[['preset' => 'none']]], '#0123', '#0123'],
+            'a mask that stores upper case, and puts punctuation in' => [
+                'AAA9999', [[['mask' => '***-9999']]], 'abc1234', 'ABC-1234',
+            ],
+            'control: a year put in beside another literal' => [
+                'PROC-9999', [[['mask' => 'PROC-9999/2027']]], 'PROC-0123', 'PROC-0123/2027',
+            ],
+            'control: one of two literals taken out' => [
+                'PROC-9999/2027', [[['mask' => 'PROC 9999']]], 'PROC-0123/2027', 'PROC 0123',
+            ],
+            'a literal moved from the front to the end' => ['2026/9999', [[['mask' => '9999/2026']]], '2026/0123', '2026/0123'],
+            'the country code of a mask replaced' => [
+                '+55 (99) 99999-9999', [[['mask' => '+351 (99) 99999-9999']]], '+55 (11) 99123-4567', '+55 (11) 99123-4567',
+            ],
+            'a country code replaced by one that contains it' => [
+                '+1 (999) 999-9999', [[['mask' => '+351 (999) 999-9999']]], '+1 (201) 555-0123', '+1 (201) 555-0123',
+            ],
+            'the same, a value that begins as the country code' => [
+                '+1 (999) 999-9999', [[['mask' => '+351 (999) 999-9999']]], '+1 (120) 555-0123', '+1 (120) 555-0123',
+            ],
+            'typed characters shown with one year, formatted with another' => [
+                '2026/9999',
+                [[['mask' => '2026-9999', 'storeformat' => 'raw']], [['mask' => '2027/9999', 'storeformat' => 'masked']]],
+                '2026/0123', '0123',
+            ],
+            'tokens narrowed to a prefix, typed characters only' => [
+                '+99 (99) 99999-9999', [[['storeformat' => 'raw']], [['mask' => '+55 (99) 99999-9999']]],
+                '+55 (11) 99123-4567', '11991234567',
+            ],
+            'control: another prefix' => [
+                '+99 (99) 99999-9999', [[['storeformat' => 'raw']], [['mask' => '+55 (99) 99999-9999']]],
+                '+35 (11) 99123-4567', '3511991234567',
+            ],
+            'tokens narrowed to a prefix, then typed characters only' => [
+                '+99 (99) 99999-9999', [[['mask' => '+55 (99) 99999-9999']], [['storeformat' => 'raw']]],
+                '+55 (11) 99123-4567', '11991234567',
+            ],
+            'a prefix widened by mistake and put back, then typed characters only' => [
+                '+55 (99) 99999-9999',
+                [[['mask' => '+99 (99) 99999-9999']], [['mask' => '+55 (99) 99999-9999']], [['storeformat' => 'raw']]],
+                '+55 (11) 99123-4567', '11991234567',
+            ],
+            'letters narrowed to a prefix, then other punctuation' => [
+                'AAA-9999', [[['mask' => 'CUR-9999']], [['mask' => 'CUR 9999']]], 'CUR-0123', 'CUR 0123',
+            ],
+            'a literal widened into tokens and the punctuation changed at once' => [
+                '2026/9999', [[['mask' => '9999-9999']]], '2026/0123', '2026-0123',
+            ],
         ];
     }
 
@@ -383,6 +436,7 @@ final class renormalise_values_test extends \advanced_testcase {
             'a phone number without the space' => [['preset' => 'phone_br'], '(11)99123-4567', '(11) 99123-4567'],
             'the prefix typed, without punctuation' => [$prefixed, '5511991234567', '+55 (11) 99123-4567'],
             'the prefix left out' => [$prefixed, '(11) 99123-4567', '+55 (11) 99123-4567'],
+            'one literal typed, another left out' => [['preset' => 'custom', 'mask' => '2026/99-X9'], '12-X3', '2026/12-X3'],
             'control: wrong check digits' => [['preset' => 'cpf'], '529 982 247 26', '529 982 247 26'],
             'control: a value that can be read in two ways' => [
                 ['preset' => 'custom', 'mask' => '5599999999999'], '55119912345', '55119912345',
@@ -441,6 +495,61 @@ final class renormalise_values_test extends \advanced_testcase {
         ob_end_clean();
         $this->assertSame($inuse, $validate('2026-0123'));
         $this->assertSame([], $validate('2027-0123'), 'Control: another value is free');
+    }
+
+    /**
+     * A new year in the mask leaves the values of the last one, so a unique field takes the same number again.
+     */
+    public function test_a_value_with_another_year_is_not_in_use(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'custom', 'mask' => '2026/9999']);
+        $DB->set_field('user_info_field', 'forceunique', 1, ['id' => $field->id]);
+        $owner = $this->store($field, '2026/0123');
+        $other = $this->getDataGenerator()->create_user();
+        $validate = fn(string $value) => profile_validation((object) ['id' => $other->id, 'profile_field_cpf' => $value], []);
+        $inuse = ['profile_field_cpf' => get_string('valuealreadyused')];
+
+        ob_start();
+        $this->define($field, ['preset' => 'custom', 'mask' => '2027/9999']);
+        $this->runAdhocTasks(renormalise_values::class);
+        $this->assertSame([], $validate('2027/0123'));
+        $this->store($field, '2027/0123');
+
+        // Back to the first year: the values of the two stay apart.
+        $this->define($field, ['preset' => 'custom', 'mask' => '2026/9999']);
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame('2026/0123', $this->stored($field, $owner));
+        $this->assertSame($inuse, $validate('2026/0123'), 'Control: a value in use');
+        $this->assertSame([], $validate('2026/0124'));
+    }
+
+    /**
+     * A mask that takes a literal for what was typed keeps its values in use, one that it rejects among them.
+     */
+    public function test_a_narrowed_mask_does_not_strand_the_values(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'custom', 'mask' => '9999/9999']);
+        $DB->set_field('user_info_field', 'forceunique', 1, ['id' => $field->id]);
+        $rejected = $this->store($field, '2025/0009');
+        $this->store($field, '2026/0123');
+        $other = $this->getDataGenerator()->create_user();
+        $validate = fn(string $value) => profile_validation((object) ['id' => $other->id, 'profile_field_cpf' => $value], []);
+        $inuse = ['profile_field_cpf' => get_string('valuealreadyused')];
+
+        ob_start();
+        $this->define($field, ['preset' => 'custom', 'mask' => '2026/9999']);
+        $this->runAdhocTasks(renormalise_values::class);
+        $this->store($field, '2026/0777');
+        $this->define($field, ['preset' => 'custom', 'mask' => '2026-9999', 'storeformat' => 'raw']);
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame($inuse, $validate('2026-0123'));
+        $this->assertSame($inuse, $validate('2026-0777'));
+        $this->assertSame('2025/0009', $this->stored($field, $rejected));
+        $this->assertSame([], $validate('2026-0009'), 'Control: another value is free');
     }
 
     /**
