@@ -28,7 +28,9 @@ use customfield_pattern\api;
  *   the {@see api} configuration;
  * - `param3`: the rest of the {@see api} configuration (`preset`, `mask`, `regex`,
  *   `regexerror`, `storeformat`) as a JSON object, with `version` = {@see api::CONFIG_VERSION};
- * - `param4`, `param5`: unused.
+ * - `param4`: the earlier settings some stored values may still be in the shape of, as a JSON list written by
+ *   {@see \profilefield_pattern\task\renormalise_values} alone; empty when there is none;
+ * - `param5`: unused.
  *
  * Size and maximum length keep profilefield_text's columns so a reader of `user_info_field` that
  * knows text fields (an external function, a report) finds them where it expects them.
