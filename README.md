@@ -62,6 +62,7 @@ builder's filters and sorting, and `$USER->profile`.
 
 A field locked for a user ("Is this field locked?") is not checked when that user saves the
 profile: they cannot change it, and a value stored under earlier settings must not block the save.
+The signup form does not freeze it, so there it is checked like any other field.
 
 "Should the data be unique?" compares values as they are stored, so `529.982.247-25` and
 `52998224725` are the same CPF.
@@ -107,9 +108,9 @@ The privacy provider declares `user_info_data`. A data request exports each valu
 field, under the field's short name, with the field's name and description, as it is shown (mask
 restored); a deletion request deletes the user's values of every pattern field.
 
-Changing a field's format, mask or storage format queues an adhoc task that rewrites the field's
-stored values in the new shape on the next cron run. A stored value the new settings reject is
-left as it is.
+Changing a field's format, mask, regular expression, storage format or character limit queues an adhoc
+task that rewrites the field's stored values in the new shape on the next cron run. A stored value the
+new settings reject, and one a user saves while the task runs, is left as it is.
 
 
 Troubleshooting

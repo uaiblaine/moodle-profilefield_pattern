@@ -118,13 +118,16 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   refuses to write a value the pattern rejects (with a developer `debugging()`).
   `profile_save_custom_fields()` bypasses the field class entirely. The README's "Where values
   are and are not checked" table is the contract.
-- **A field locked for the user is not validated** (same condition as core's hard freeze): the
+- **A field locked for the user is not validated** (same condition as core's hard freeze), except for
+  user 0 (signup, upload users), where core never freezes it; "Add a new user" is id -1 and does: the
   form submits the stored value, which may predate the current settings. `edit_save_data()` keeps
   it without a `debugging()` because it is the stored value, not because the field is locked: the
   login sync (`update_user_record_by_id()`) writes locked fields as a user without
   `moodle/user:update`.
-- **A change of pattern settings queues `task\renormalise_values`**, which reads the settings when
-  it runs and leaves values the new settings reject as stored.
+- **A change of pattern settings queues `task\renormalise_values`** from `define_save()`, after the
+  settings are saved, one task per change (a running one has read the earlier settings) under a lock
+  per field. It writes only over the value it read and leaves values the new settings reject as
+  stored. customfield_pattern has the same task: a fix to one goes to the other.
 - **Shared constants and static helpers live in `classes/local/config.php`**, autoloaded, so the
   define and field classes (loaded by core through `require_once`) and the tests share one copy.
 
