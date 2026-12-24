@@ -232,6 +232,16 @@ final class renormalise_values_test extends \advanced_testcase {
         $left = '0(62) 4502-2464';
         return [
             'another setting later' => [$old, [[['mask' => $new]], [['maxlength' => 90]]], $left, $left],
+            'another setting later, no punctuation in the first mask' => [
+                '09999999999', [[['mask' => $new]], [['maxlength' => 90]]], '06245022464', '06245022464',
+            ],
+            'another setting later, a formatted value where typed characters are stored' => [
+                '0-99', [[['mask' => '9-99', 'storeformat' => 'raw']], [['maxlength' => 90]]], '0-62', '0-62',
+            ],
+            'a value in the shape the settings do not store' => [$new, [[['maxlength' => 90]]], '62945022464', '62945022464'],
+            'control: the same, the storage changed and changed back' => [
+                $new, [[['storeformat' => 'raw'], ['storeformat' => 'masked']]], '62945022464', '(62) 94502-2464',
+            ],
             'the storage changed and changed back' => [
                 $old, [[['mask' => $new]], [['storeformat' => 'raw'], ['storeformat' => 'masked']]], $left, $left,
             ],

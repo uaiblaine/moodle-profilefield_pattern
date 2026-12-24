@@ -32,8 +32,9 @@ use profilefield_pattern\local\config;
  * task to run is the one that reads the last settings.
  *
  * A stored value may carry the literals of the mask it was stored under, and another mask may read one of
- * them as a character of the value. So a value is rewritten only when it is one the settings before the
- * change stored; one left behind by an earlier change is left again, until somebody corrects it.
+ * them as a character of the value. So a value is rewritten only when it is exactly what the settings before
+ * the change store; one left behind by an earlier change is left again, until somebody corrects it. A mask that
+ * stores typed characters only, or no mask, takes such a value for its own when it fits: nothing tells them apart.
  *
  * Custom data: `fieldid`, and `previous`, the settings before the change (absent in a task queued
  * by an earlier version).
@@ -145,7 +146,10 @@ class renormalise_values extends \core\task\adhoc_task {
             return $accepted ? $stored : null;
         }
 
-        $characters = self::characters(api::masks($previous) ? $previous : $config, $stored);
+        // Without a mask before the change, a value was stored as it was typed, in either shape of the new one.
+        $characters = api::masks($previous)
+            ? self::characters($previous, $stored)
+            : self::characters($config, $stored, true);
         if ($characters === null) {
             return null;
         }
@@ -161,15 +165,16 @@ class renormalise_values extends \core\task\adhoc_task {
     /**
      * The characters some settings store of a value, without the literals of their mask
      *
-     * Only a value in one of the two shapes the mask gives, formatted or typed characters only, was stored under it.
+     * Only a value in the one shape the settings store, formatted or typed characters only, was stored under them.
      * Any other was stored under other settings, however well the mask can read it, and what it reads may be a
      * literal of the earlier mask.
      *
      * @param array $config a configuration with a mask
      * @param string $stored the stored value
+     * @param bool $eithershape whether to take both shapes of the mask, whichever the settings store
      * @return string|null null when the settings did not store the value
      */
-    private static function characters(array $config, string $stored): ?string {
+    private static function characters(array $config, string $stored, bool $eithershape = false): ?string {
         $mask = array_intersect_key($config, ['preset' => true, 'mask' => true]);
         $shown = api::format($config, $stored);
         if (api::validate($mask, $shown) !== null) {
@@ -177,7 +182,8 @@ class renormalise_values extends \core\task\adhoc_task {
         }
         $formatted = api::normalise($mask, $shown);
         $characters = api::normalise(['storeformat' => 'raw'] + $mask, $formatted);
-        return in_array(strtoupper($stored), [strtoupper($formatted), strtoupper($characters)], true) ? $characters : null;
+        $shapes = $eithershape ? [$formatted, $characters] : [api::normalise($config, $formatted)];
+        return in_array(strtoupper($stored), array_map('strtoupper', $shapes), true) ? $characters : null;
     }
 
     /**
