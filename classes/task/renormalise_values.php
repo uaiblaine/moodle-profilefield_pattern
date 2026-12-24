@@ -193,6 +193,8 @@ class renormalise_values extends \core\task\adhoc_task {
     /**
      * The characters that all readings of a value have in common
      *
+     * The one place that compares readings: the case never tells two apart, since a `*` token changes it.
+     *
      * @param array $readings see {@see self::readings()}
      * @return string|null null when there is none, or they differ in more than the case
      */
@@ -235,7 +237,8 @@ class renormalise_values extends \core\task\adhoc_task {
         }
         $normalised = api::normalise($config, $shown);
         // A mask with alternatives may read its own shape in another way.
-        return self::characters($config, $normalised) === $characters ? $normalised : null;
+        $readback = self::characters($config, $normalised) ?? '';
+        return self::agreed([$characters, $readback]) !== null ? $normalised : null;
     }
 
     /**

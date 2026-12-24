@@ -114,7 +114,8 @@ task that rewrites the field's stored values in the new shape on the next cron r
 
 A value carries no mark of the settings it was stored under, so the task remembers the earlier settings that some value
 may still be in the shape of. It rewrites a value only when it is exactly what some of them store, as "Store as" said, and
-they all read the same characters in it. So a value that a wrong setting rejects is rewritten once the setting is
+they all read the same characters in it, upper or lower case aside: `abc-1234`, stored under `AAA-9999`, becomes `ABC-1234`
+under `***-9999`. So a value that a wrong setting rejects is rewritten once the setting is
 corrected. Any other value is left as it is: one the new settings reject, one a user saves while the task runs, one no
 remembered settings store, and one they or the current settings read differently (`06245022464`, stored under `09999999999`, is not
 taken for a number typed under `(99) 99999-9999`). So is every value the new settings accept when the format is changed to
