@@ -33,7 +33,8 @@ use profilefield_pattern\local\config;
  *
  * A stored value may carry the literals of the mask it was stored under, and another mask may read one of
  * them as a character of the value. Nothing on the row says which settings those were, so a value is read by all the
- * earlier settings that would store it exactly as it is, and rewritten only when they read the same characters in it.
+ * earlier settings that would store it exactly as it is, and rewritten only when all of them lead to the same new value
+ * and people still see the same letters and digits in it ({@see self::shape_of()}).
  * Settings are remembered (`param4` of the field) while a value they may have stored is still in their shape,
  * whether the current settings reject it or read it differently ({@see self::is_settled()}): later settings may take it.
  *
@@ -116,7 +117,7 @@ class renormalise_values extends \core\task\adhoc_task {
                 continue;
             }
             $readings = self::readings($earlier, $config, $stored);
-            $normalised = self::new_shape($config, $stored, $readings);
+            $normalised = self::new_shape($config, $stored, $earlier, $readings);
             if ($normalised !== null && $normalised !== $stored) {
                 $this->rewrite_value((int) $row->id, $stored, $normalised);
                 $rewritten++;
@@ -199,54 +200,134 @@ class renormalise_values extends \core\task\adhoc_task {
     }
 
     /**
-     * The characters that all readings of a value have in common
+     * What several strings have in common, be they the characters read in a value or the new values they lead to
      *
-     * The one place that compares readings: the case never tells two apart, since a `*` token changes it.
+     * The one place that compares them: the case never tells two apart, since a `*` token changes it.
      *
-     * @param array $readings see {@see self::readings()}
+     * @param array $texts strings, null for one that is not known
      * @return string|null null when there is none, or they differ in more than the case
      */
-    private static function agreed(array $readings): ?string {
-        $readings = array_filter($readings, 'is_string');
-        if (count(array_unique(array_map('strtoupper', $readings))) !== 1) {
+    private static function agreed(array $texts): ?string {
+        $texts = array_filter($texts, 'is_string');
+        if (count(array_unique(array_map('strtoupper', $texts))) !== 1) {
             return null;
         }
         // A `*` token reads a letter in upper case: a lower-case one is as it was stored.
-        rsort($readings, SORT_STRING);
-        return $readings[0];
+        rsort($texts, SORT_STRING);
+        return $texts[0];
     }
 
     /**
      * A stored value in the shape the current settings store
      *
      * A value the current settings would store as it is has nothing to change, whatever the earlier ones read in it:
-     * it may have been saved after the change. Any other is taken apart by the settings it was stored under, and only
-     * its characters are put in the new shape. Without a mask in the current settings any shape is theirs.
+     * it may have been saved after the change. Nor is there anything to ask them when only the punctuation between its groups
+     * of letters and digits changes. Any other becomes what all the settings that may have stored it make of it, and stays
+     * when one of them says otherwise. Without a mask in the current settings any shape is theirs.
      *
      * @param array $config the current configuration
      * @param string $stored the stored value
+     * @param array $earlier see {@see self::earlier_settings()}
      * @param array $readings see {@see self::readings()}
      * @return string|null null when the current settings reject the value, or the readings do not tell what it holds
      */
-    private static function new_shape(array $config, string $stored, array $readings): ?string {
+    private static function new_shape(array $config, string $stored, array $earlier, array $readings): ?string {
         $shown = api::format($config, $stored);
         $accepted = api::validate($config, $shown) === null;
         if (!api::masks($config) || ($accepted && api::normalise($config, $shown) === $stored)) {
             return $accepted ? $stored : null;
         }
-
-        $characters = self::agreed($readings);
-        if ($characters === null) {
-            return null;
+        $typed = preg_replace('/[^0-9A-Za-z]+/', '', $stored);
+        $normalised = api::normalise($config, $typed);
+        if (api::validate($config, $typed) === null && self::groups($normalised) === self::groups($stored)) {
+            return $normalised;
         }
+
+        $shapes = [];
+        foreach (array_filter($readings, 'is_string') as $key => $characters) {
+            $shapes[] = self::shape_of($config, $stored, $earlier[$key], $characters);
+        }
+        return in_array(null, $shapes, true) ? null : self::agreed($shapes);
+    }
+
+    /**
+     * The new shape of a value that some settings stored, when it still is the same value to the people who see it
+     *
+     * It is when it shows the same letters and digits in the same groups, whatever the masks take for a literal. With
+     * other groups the current mask has to read the same characters in it, and the literals that are letters or digits may
+     * have been put in or taken out, never replaced: `2026/0123` is not `2027/0123`.
+     *
+     * @param array $config the current configuration
+     * @param string $stored the stored value
+     * @param array $settings the settings that stored it, empty for settings without a mask
+     * @param string $characters what they read in it
+     * @return string|null null when the current settings reject it, or it would be another value
+     */
+    private static function shape_of(array $config, string $stored, array $settings, string $characters): ?string {
         $shown = api::format(['storeformat' => 'raw'] + $config, $characters);
         if (api::validate($config, $shown) !== null) {
             return null;
         }
         $normalised = api::normalise($config, $shown);
+        $before = api::format($settings, $stored);
+        $after = api::format($config, $normalised);
+        if (self::groups($before) === self::groups($after)) {
+            return $normalised;
+        }
         // A mask with alternatives may read its own shape in another way.
-        $readback = self::characters($config, $normalised) ?? '';
-        return self::agreed([$characters, $readback]) !== null ? $normalised : null;
+        if (self::agreed([$characters, self::characters($config, $normalised) ?? '']) === null) {
+            return null;
+        }
+        // What had no mask was read by the current one.
+        return $settings === [] || self::keeps_literals(
+            self::literals($settings, $before, $characters),
+            self::literals($config, $after, $characters)
+        ) ? $normalised : null;
+    }
+
+    /**
+     * The letters and digits that a mask has before each character of a value and after the last
+     *
+     * @param array $config a configuration with a mask
+     * @param string $shown the value as the configuration shows it
+     * @param string $characters the characters the mask reads in it
+     * @return array list of strings, one more than there are characters; empty when no alternative shows it so
+     */
+    private static function literals(array $config, string $shown, string $characters): array {
+        foreach (api::masks($config) as $mask) {
+            $runs = preg_split('/[9A*]/', $mask);
+            $filled = '';
+            foreach ($runs as $position => $run) {
+                $filled .= $run . ($characters[$position] ?? '');
+            }
+            if (count($runs) === strlen($characters) + 1 && strcasecmp($filled, $shown) === 0) {
+                return preg_replace('/[^0-9A-Z]+/', '', array_map('strtoupper', $runs));
+            }
+        }
+        return [];
+    }
+
+    /**
+     * Whether the literals of two masks are the same, or those of one with some put in: none is replaced
+     *
+     * @param array $before see {@see self::literals()}
+     * @param array $after the same of the other mask
+     * @return bool
+     */
+    private static function keeps_literals(array $before, array $after): bool {
+        $gone = implode('', array_diff_assoc($before, $after));
+        $new = implode('', array_diff_assoc($after, $before));
+        return $before !== [] && $after !== [] && ($gone === '' || $new === '');
+    }
+
+    /**
+     * The letters and digits of a value, in upper case, in the groups its punctuation makes
+     *
+     * @param string $value the value, as it is shown or stored
+     * @return array list of strings
+     */
+    private static function groups(string $value): array {
+        return preg_split('/[^0-9A-Z]+/', strtoupper($value), -1, PREG_SPLIT_NO_EMPTY);
     }
 
     /**

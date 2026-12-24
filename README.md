@@ -113,12 +113,22 @@ Changing a field's format, mask, regular expression, storage format or character
 task that rewrites the field's stored values in the new shape on the next cron run.
 
 A value carries no mark of the settings it was stored under, so the task remembers the earlier settings that some value
-may still be in the shape of. It rewrites a value only when it is exactly what some of them store, as "Store as" said, and
-they all read the same characters in it, upper or lower case aside: `abc-1234`, stored under `AAA-9999`, becomes `ABC-1234`
-under `***-9999`. So a value that a wrong setting rejects is rewritten once the setting is
-corrected. Any other value is left as it is: one the new settings reject, one a user saves while the task runs, one no
-remembered settings store, and one they read differently (`06245022464`, stored under `09999999999`, is not
-taken for a number typed under `(99) 99999-9999`).
+may still be in the shape of. It rewrites a value in two cases:
+
+- only the punctuation between its groups of letters and digits changes (`2026/0123` becomes `2026-0123`);
+- it is exactly what some of those settings store, as "Store as" said, all of them lead to the same new value, upper or lower
+  case aside (`abc-1234`, stored under `AAA-9999`, becomes `ABC-1234` under `***-9999`), and people still see the same value.
+
+So a value that a wrong setting rejects is rewritten once the setting is corrected. Any other value is left as it is: one the
+new settings reject, one a user saves while the task runs, one no remembered settings store, and one they do not agree on
+(`06245022464`, stored under `09999999999`, is not taken for a number typed under `(99) 99999-9999`).
+
+**Letters and digits of the mask itself are put in or taken out of the stored values, never replaced.** After `2026/9999`
+became `2027/9999`, `2026/0123` stays as it is, and so does `+55 (11) 99123-4567` after the country code of the mask changed. The
+new mask rejects such a value: it is still shown, but the next save of its form asks for another. To keep the earlier values
+valid, add the new mask as an alternative (`2027/9999|2026/9999`) instead of replacing the old one. With "Store as" set to "Typed
+characters only" the letters and digits of the mask are not stored, so every value is shown with the new ones at once: create
+another field instead of changing the year or the prefix of such a mask.
 
 Earlier settings are forgotten once their values belong to the current ones. A value does when both read the same
 characters in it, and also when the current mask shows it unchanged and takes all its letters and digits for typed
@@ -147,6 +157,10 @@ Troubleshooting
   shown as stored, and one they reject must be corrected on the next save of that profile, unless the field is locked.
 - **Values keep an earlier shape after a mask changed twice before cron ran**: the masks may read different characters
   in them. Go back to the mask that shows them right, run cron, change the mask again and run cron.
+- **Values keep an earlier shape after letters or digits of the mask became characters to type and "Store as" changed in the
+  same save** (`2026/9999` to `9999/9999`, stored as typed characters only from then on): the earlier mask does not read enough
+  characters in them, and a unique field accepts them again in the new shape. Change "Store as" back, run cron, change it again
+  and run cron. Better, save the two changes one at a time, with a cron run in between.
 - **Two users hold the same unique value in different shapes**: the settings were changed under a version that did not
   remember them. Change "Store as", save, change it back and save, then run cron. Typing the value again is not enough:
   the form shows it as it already is, and nothing is saved. Do not do this on a field whose mask changed under such a
