@@ -109,12 +109,18 @@ field, under the field's short name, with the field's name and description, as i
 restored); a deletion request deletes the user's values of every pattern field.
 
 Changing a field's format, mask, regular expression, storage format or character limit queues an adhoc
-task that rewrites the field's stored values in the new shape on the next cron run. Only a value in one of the
-two shapes of the settings before the change, formatted or typed characters only, is rewritten. One the new
-settings reject, one an earlier change already left, and one a user saves while the task runs, is left as it is.
-So is every value the new settings accept when the format is changed to "None": a field that stored typed
-characters only then shows them without punctuation. When the format was "None" before, the new mask's own two
-shapes are the ones that are rewritten. Saving a profile with a value nobody touched does not rewrite it either.
+task that rewrites the field's stored values in the new shape on the next cron run. Only a value in the shape the
+settings before the change stored, as "Store as" said, is rewritten. One the new settings reject, one an earlier
+change already left, and one a user saves while the task runs, is left as it is. So is every value the new
+settings accept when the format is changed to "None": a field that stored typed characters only then shows them
+without punctuation. When the format was "None" before, both shapes of the new mask are rewritten. Saving a
+profile with a value nobody touched does not rewrite it either.
+
+A value an earlier change left behind is protected only while the field stores formatted values. Once the field
+stores typed characters only, or has the format "None", such a value cannot be told from one typed there: when it
+has as many characters as the mask takes, the next change reads its old literals as part of it (`06245022464`,
+stored under `09999999999`, becomes `(06) 24502-2464` under `(99) 99999-9999`). Correct the values left behind
+before such a change.
 
 
 Troubleshooting
