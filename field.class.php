@@ -37,6 +37,21 @@ use profilefield_pattern\local\config;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class profile_field_pattern extends profile_field_base {
+    /** @var bool Whether the user has a stored value; without one core puts the field's default in $data. */
+    private bool $hasstored = false;
+
+    /**
+     * Take the user's stored value
+     *
+     * @param mixed $data
+     * @param mixed $dataformat
+     * @return void
+     */
+    public function set_user_data($data, $dataformat) {
+        parent::set_user_data($data, $dataformat);
+        $this->hasstored = true;
+    }
+
     /**
      * Add the text input, with the mask for the client-side formatter
      *
@@ -93,21 +108,34 @@ class profile_field_pattern extends profile_field_base {
      * Validate the typed value; uniqueness is checked on the value as it would be stored
      *
      * Called by the profile forms, the signup form and the upload users tool. A field locked for
-     * this user is not checked: the form froze it ({@see profile_field_base::edit_field_set_locked()},
-     * same condition) and submits the stored value, which may predate the current settings and
-     * which the user cannot change, so an error there would block every save of the profile.
+     * this user is not checked where the form froze it ({@see profile_field_base::edit_field_set_locked()},
+     * same condition): it submits the stored value, which may predate the current settings and
+     * which the user cannot change, so an error there would block every save of the profile. That
+     * covers "Add a new user" (user id -1), where it submits the default. The signup form and the
+     * upload users tool build the field for user 0 and never freeze it, so it is checked there.
      *
      * @param stdClass $usernew
      * @return array element name => error message
      */
     public function edit_validate_field($usernew) {
-        if ($this->is_locked() && !has_capability('moodle/user:update', context_system::instance())) {
+        if (
+            (int) $this->userid !== 0
+            && $this->is_locked()
+            && !has_capability('moodle/user:update', context_system::instance())
+        ) {
             return [];
         }
 
         $value = $usernew->{$this->inputname} ?? '';
-        if (!is_scalar($value) || trim((string) $value) === '') {
+        if (!is_scalar($value)) {
             return parent::edit_validate_field($usernew);
+        }
+        if (trim((string) $value) === '') {
+            // Blank input is stored as '', and core compares it as typed: on MySQL and MariaDB
+            // (PAD SPACE collations) '   ' equals every other user's empty value.
+            $blank = clone $usernew;
+            $blank->{$this->inputname} = '';
+            return parent::edit_validate_field($blank);
         }
 
         $config = $this->get_config();
@@ -117,9 +145,12 @@ class profile_field_pattern extends profile_field_base {
             $errors[$this->inputname] = $error;
         }
 
-        // The stored values are normalised, so the uniqueness check must compare normalised values.
+        // What is stored is normalised, so the uniqueness check must compare normalised values; a value handed back
+        // as it is stored stays as it is ({@see self::edit_save_data()}).
         $normalised = clone $usernew;
-        $normalised->{$this->inputname} = api::normalise($config, (string) $value);
+        $normalised->{$this->inputname} = $this->hasstored && $this->is_stored_value((string) $value)
+            ? (string) $this->data
+            : api::normalise($config, (string) $value);
         return $errors + parent::edit_validate_field($normalised);
     }
 
@@ -132,9 +163,9 @@ class profile_field_pattern extends profile_field_base {
      * written and the stored one stays: what is stored has passed {@see api::validate()}. Those
      * callers have no error channel, so the refusal is reported to developers only.
      *
-     * A rejected value that is the stored one is not reported: a field locked for the user is
-     * frozen with its stored value, which the form submits and which may predate the current
-     * settings ({@see self::edit_validate_field()}), so reporting it would trace every save of
+     * Nothing is written, nor reported, when the value is the stored one: it may predate the current
+     * settings, whose mask could read it as another value or reject it, and a field locked for the user
+     * is frozen with it ({@see self::edit_validate_field()}), so reporting it would trace every save of
      * that profile. The check is on the value, not on the lock, because the authentication sync
      * at login ({@see update_user_record_by_id()}) writes locked fields as a user who could not
      * edit them.
@@ -145,9 +176,13 @@ class profile_field_pattern extends profile_field_base {
     public function edit_save_data($usernew) {
         $value = $usernew->{$this->inputname} ?? null;
         if (is_scalar($value) && trim((string) $value) !== '') {
+            $untouched = $this->is_stored_value((string) $value);
+            if ($untouched && $this->hasstored) {
+                return;
+            }
             $error = api::validate($this->get_config(), (string) $value);
             if ($error !== null) {
-                if (!$this->is_stored_value((string) $value)) {
+                if (!$untouched) {
                     debugging("Profile field {$this->field->shortname} of user {$usernew->id} kept its stored value: " .
                         strip_tags($error), DEBUG_DEVELOPER);
                 }
@@ -158,7 +193,9 @@ class profile_field_pattern extends profile_field_base {
     }
 
     /**
-     * Whether a submitted value is the stored one, in its stored or its displayed shape
+     * Whether a submitted value is the one the form was given, in its stored or its displayed shape
+     *
+     * That is the stored value, or the field's default for a user without one.
      *
      * @param string $value the submitted value
      * @return bool

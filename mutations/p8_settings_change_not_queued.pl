@@ -1,2 +1,2 @@
-# define_save_preprocess(): a change of pattern settings never queues the rewrite.
-s~if \(\$stored !== false && \$stored !== \$data->param3\) \{~if (false) {~s;
+# define_save(): a change of pattern settings never queues the rewrite.
+s~if \(\$previous !== config::from_field\(\$after\)\) \{~if (false) {~s;

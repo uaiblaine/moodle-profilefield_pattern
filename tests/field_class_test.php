@@ -195,6 +195,103 @@ final class field_class_test extends \advanced_testcase {
     }
 
     /**
+     * Signup never freezes a field, so one that is locked is checked there like any other.
+     */
+    public function test_signup_validates_a_locked_field(): void {
+        $this->resetAfterTest();
+        set_config('registerauth', 'email');
+        $this->create_field(['preset' => 'cpf'], ['signup' => 1, 'locked' => 1, 'forceunique' => 1]);
+        $owner = $this->getDataGenerator()->create_user();
+        $this->save((int) $owner->id, self::CPF);
+        $data = [
+            'username' => 'newcomer', 'password' => 'Signup-Passw0rd!', 'email' => 'newcomer@example.com',
+            'email2' => 'newcomer@example.com', 'firstname' => 'New', 'lastname' => 'Comer',
+        ];
+        $this->setUser(null);
+
+        $errors = signup_validate_data($data + ['profile_field_doc' => self::CPF_BAD], []);
+        $this->assertSame(get_string('errorcpf', 'customfield_pattern'), $errors['profile_field_doc'] ?? null);
+        $errors = signup_validate_data($data + ['profile_field_doc' => self::CPF_RAW], []);
+        $this->assertSame(get_string('valuealreadyused'), $errors['profile_field_doc'] ?? null);
+
+        // Control: a free valid CPF raises nothing on the field.
+        $errors = signup_validate_data($data + ['profile_field_doc' => '111.444.777-35'], []);
+        $this->assertArrayNotHasKey('profile_field_doc', $errors);
+    }
+
+    /**
+     * The upload users tool reports a value in use for a locked field, whoever runs it.
+     */
+    public function test_upload_users_reports_a_locked_value_in_use(): void {
+        $this->resetAfterTest();
+        $this->create_field(['preset' => 'cpf'], ['locked' => 1, 'forceunique' => 1]);
+        $owner = $this->getDataGenerator()->create_user();
+        $this->save((int) $owner->id, self::CPF);
+        $uploader = $this->getDataGenerator()->create_user();
+        $this->setUser($uploader);
+        $this->assertFalse(has_capability('moodle/user:update', \context_system::instance()));
+
+        $row = ['username' => 'new', 'profile_field_doc' => self::CPF];
+        $this->assertFalse(uu_check_custom_profile_data($row));
+        $row = ['username' => 'new', 'profile_field_doc' => '111.444.777-35'];
+        $this->assertTrue(uu_check_custom_profile_data($row));
+    }
+
+    /**
+     * "Add a new user" (user id -1) freezes a locked field for whoever may not change it: its
+     * default, which they cannot correct, does not block the new account.
+     */
+    public function test_a_frozen_field_of_a_new_user_is_not_validated(): void {
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf'], ['locked' => 1, 'forceunique' => 1, 'defaultdata' => self::CPF]);
+        $owner = $this->getDataGenerator()->create_user();
+        $this->save((int) $owner->id, self::CPF);
+        $usernew = (object) ['id' => -1, 'profile_field_doc' => self::CPF];
+        $this->setUser($this->getDataGenerator()->create_user());
+
+        // The form does freeze it: core maps -1 to 0 there.
+        $mform = new \MoodleQuickForm('test', 'post', '');
+        $instance = $this->instance($field);
+        $instance->edit_field_add($mform);
+        $instance->edit_field_set_locked($mform);
+        $this->assertTrue($mform->getElement('profile_field_doc')->isFrozen());
+        $this->assertSame([], profile_validation($usernew, []));
+
+        // Control: whoever may change the field gets the error.
+        $this->setAdminUser();
+        $this->assertSame(['profile_field_doc' => get_string('valuealreadyused')], profile_validation($usernew, []));
+    }
+
+    /**
+     * Blank input is validated as the empty value it is stored as, so uniqueness is not checked.
+     *
+     * On MySQL and MariaDB a uniqueness check of '   ' matches every empty value (PAD SPACE
+     * collations), which this test sees on those databases; on every database it sees the check's
+     * query, which a typed value does make (the control).
+     */
+    public function test_blank_input_is_validated_as_empty(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'none'], ['forceunique' => 1]);
+        $empty = $this->getDataGenerator()->create_user();
+        $this->save((int) $empty->id, '');
+        $this->assertSame('', $this->stored($field, (int) $empty->id));
+        $user = $this->getDataGenerator()->create_user();
+        $instance = $this->instance($field, (int) $user->id);
+
+        $usernew = (object) ['id' => $user->id, 'profile_field_doc' => '   '];
+        $reads = $DB->perf_get_reads();
+        $this->assertSame([], $instance->edit_validate_field($usernew));
+        $this->assertSame(0, $DB->perf_get_reads() - $reads, 'Blank input is not looked up');
+        $this->assertSame('   ', $usernew->profile_field_doc, 'The other fields get the same object');
+
+        // Control: a typed value is looked up.
+        $reads = $DB->perf_get_reads();
+        $this->assertSame([], $instance->edit_validate_field((object) ['id' => $user->id, 'profile_field_doc' => 'abc']));
+        $this->assertGreaterThan(0, $DB->perf_get_reads() - $reads);
+    }
+
+    /**
      * A field locked for the user is not checked: a value stored under earlier settings, which they
      * cannot change, must not block the save of their profile.
      */
@@ -410,6 +507,40 @@ final class field_class_test extends \advanced_testcase {
         $instance->edit_field_add($mform);
         $instance->edit_field_set_default($mform);
         $this->assertSame(self::CPF, $mform->getElementValue('profile_field_doc'));
+    }
+
+    /**
+     * A user without a value gets the default stored when the form is saved with it.
+     */
+    public function test_an_untouched_default_is_stored(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->create_field(['preset' => 'cpf', 'storeformat' => 'raw'], ['defaultdata' => self::CPF_RAW]);
+        $user = $this->getDataGenerator()->create_user();
+        // The row itself: core reads the default for a user who has none.
+        $stored = static fn(): array => array_values($DB->get_fieldset('user_info_data', 'data', ['userid' => $user->id]));
+        $this->assertSame([], $stored());
+
+        $this->save((int) $user->id, self::CPF);
+        $this->assertSame([self::CPF_RAW], $stored());
+    }
+
+    /**
+     * A default the settings came to reject is not stored, and a form frozen with it reports nothing.
+     */
+    public function test_a_frozen_default_the_settings_reject_is_silent(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf'], ['defaultdata' => '529.982.247-26']);
+        $user = $this->getDataGenerator()->create_user();
+
+        $this->save((int) $user->id, '529.982.247-26');
+        $this->assertDebuggingNotCalled();
+        // Control: another rejected value is reported.
+        $this->save((int) $user->id, '111.111.111-11');
+        $this->assertDebuggingCalled();
+        $this->assertFalse($DB->record_exists('user_info_data', ['userid' => $user->id, 'fieldid' => $field->id]));
     }
 
     /**
