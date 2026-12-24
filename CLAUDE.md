@@ -126,8 +126,9 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   `moodle/user:update`.
 - **A change of pattern settings queues `task\renormalise_values`** from `define_save()`, after the
   settings are saved, one task per change (a running one has read the earlier settings) under a lock
-  per field. It writes only over the value it read and leaves values the new settings reject as
-  stored. customfield_pattern has the same task: a fix to one goes to the other.
+  per field. It writes only over the value it read and leaves as stored the values the new settings
+  reject and those out of which the new mask reads other characters than the previous one (`previous` in
+  the custom data). customfield_pattern has the same task: a fix to one goes to the other.
 - **Shared constants and static helpers live in `classes/local/config.php`**, autoloaded, so the
   define and field classes (loaded by core through `require_once`) and the tests share one copy.
 

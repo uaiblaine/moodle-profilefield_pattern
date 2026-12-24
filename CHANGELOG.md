@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   putting back the value it had read.
 - **Settings changed again while that task runs reach the stored values**: every change queues its own task, after the
   settings are saved, and one task at a time works on a field. A change of the character limit queues it too.
+- **That task leaves a value as it is when the new mask reads other characters out of it than the earlier one did.**
+  After `099999999` became `0999999999`, the stored `011112222` could be rewritten as `0011112222`.
 - **A value of only spaces no longer fails a unique field on MySQL or MariaDB**, where it compares equal to the empty
   value of other users.
 - With `customfield_pattern` 2026100501, a value that begins with the same digits as the mask's own literals

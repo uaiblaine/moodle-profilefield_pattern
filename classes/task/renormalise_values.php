@@ -31,7 +31,11 @@ use profilefield_pattern\local\config;
  * the settings it read before the change. The settings are read under a lock per field, so the last
  * task to run is the one that reads the last settings.
  *
- * Custom data: `fieldid`.
+ * A stored value may carry the literals of the mask it was stored under, and the current mask may read
+ * one of them as a character of the value: such a value is left as it is too.
+ *
+ * Custom data: `fieldid`, and `previous`, the settings before the change (absent in a task queued
+ * by an earlier version).
  *
  * @package    profilefield_pattern
  * @copyright  2026 Anderson Blaine
@@ -48,12 +52,13 @@ class renormalise_values extends \core\task\adhoc_task {
      * Queue a task for a field
      *
      * @param int $fieldid user_info_field id
+     * @param array $previous the {@see api} configuration the values were stored under
      * @param int $nextruntime time before which it must not run, 0 for the next cron run
      * @return void
      */
-    public static function queue(int $fieldid, int $nextruntime = 0): void {
+    public static function queue(int $fieldid, array $previous, int $nextruntime = 0): void {
         $task = new self();
-        $task->set_custom_data((object) ['fieldid' => $fieldid]);
+        $task->set_custom_data((object) ['fieldid' => $fieldid, 'previous' => (object) $previous]);
         if ($nextruntime > 0) {
             $task->set_next_run_time($nextruntime);
         }
@@ -67,14 +72,15 @@ class renormalise_values extends \core\task\adhoc_task {
      */
     public function execute() {
         $fieldid = (int) ($this->get_custom_data()->fieldid ?? 0);
+        $previous = (array) ($this->get_custom_data()->previous ?? []);
         $lock = \core\lock\lock_config::get_lock_factory(self::LOCK_TYPE)->get_lock((string) $fieldid, 0);
         if (!$lock) {
             mtrace("Profile field {$fieldid}: its values are being rewritten by another task, queued again.");
-            self::queue($fieldid, time() + self::RETRY_DELAY);
+            self::queue($fieldid, $previous, time() + self::RETRY_DELAY);
             return;
         }
         try {
-            $this->rewrite_values($fieldid);
+            $this->rewrite_values($fieldid, $previous);
         } finally {
             $lock->release();
         }
@@ -84,9 +90,10 @@ class renormalise_values extends \core\task\adhoc_task {
      * Rewrite the values that the current settings accept but would store differently
      *
      * @param int $fieldid user_info_field id
+     * @param array $previous the configuration before the change, empty when unknown
      * @return void
      */
-    private function rewrite_values(int $fieldid): void {
+    private function rewrite_values(int $fieldid, array $previous): void {
         global $DB;
         $field = $DB->get_record('user_info_field', ['id' => $fieldid, 'datatype' => 'pattern']);
         if (!$field) {
@@ -108,6 +115,10 @@ class renormalise_values extends \core\task\adhoc_task {
             }
             $normalised = api::normalise($config, $stored);
             if ($normalised !== $stored) {
+                if (!self::same_characters($previous, $config, $stored)) {
+                    $rejected++;
+                    continue;
+                }
                 $this->rewrite_value((int) $row->id, $stored, $normalised);
                 $rewritten++;
             }
@@ -115,7 +126,28 @@ class renormalise_values extends \core\task\adhoc_task {
         $rows->close();
 
         mtrace("Profile field {$field->shortname}: {$rewritten} values in another shape rewritten, unless saved meanwhile; " .
-            "{$rejected} left as stored because the current settings reject them.");
+            "{$rejected} left as stored because the current settings reject or misread them.");
+    }
+
+    /**
+     * Whether the current settings take the same characters out of a stored value as the previous ones did
+     *
+     * Settings without a mask, and a value the previous mask does not take, leave nothing to compare with.
+     *
+     * @param array $previous the configuration before the change
+     * @param array $config the current configuration
+     * @param string $stored the stored value
+     * @return bool
+     */
+    private static function same_characters(array $previous, array $config, string $stored): bool {
+        $mask = array_intersect_key($previous, ['preset' => true, 'mask' => true]);
+        if (!api::masks($mask) || !api::masks($config) || api::validate($mask, $stored) !== null) {
+            return true;
+        }
+        $raw = ['storeformat' => 'raw'];
+        // Shown under the previous settings first: a raw value has no literals, whatever it begins with.
+        $before = api::normalise($raw + $previous, api::format($previous, $stored));
+        return strcasecmp($before, api::normalise($raw + $config, $stored)) === 0;
     }
 
     /**

@@ -17,6 +17,7 @@
 namespace profilefield_pattern\task;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use profilefield_pattern\local\config;
 use profilefield_pattern\refusing_lock_factory;
 
@@ -127,6 +128,11 @@ final class renormalise_values_test extends \advanced_testcase {
         $tasks = $this->queued();
         $this->assertCount(1, $tasks);
         $this->assertSame((int) $field->id, (int) reset($tasks)->get_custom_data()->fieldid);
+
+        // The first task may be running with the settings it read: the same change made again needs its own.
+        $this->define($field, ['preset' => 'cpf']);
+        $this->define($field, ['preset' => 'cpf', 'storeformat' => 'raw']);
+        $this->assertCount(3, $this->queued());
     }
 
     /**
@@ -173,6 +179,61 @@ final class renormalise_values_test extends \advanced_testcase {
         ob_end_clean();
         $this->assertSame('529.982.247-25', $this->stored($field, $first));
         $this->assertSame('111.444.777-35', $this->stored($field, $second));
+    }
+
+    /**
+     * Masks changed under a stored value that keeps its literals.
+     *
+     * @return array
+     */
+    public static function changed_mask_provider(): array {
+        return [
+            'one more digit' => ['0(99) 9999-9999', '0(99) 99999-9999', '0(11) 3333-4444', '0(11) 3333-4444'],
+            'one more digit, no punctuation' => ['099999999', '0999999999', '011112222', '011112222'],
+            'other punctuation, digits that begin as the literal' => ['0-999', '0-9-99', '0-012', '0-0-12'],
+        ];
+    }
+
+    /**
+     * The rewrite never takes a literal of the earlier mask for one of the value's own characters.
+     *
+     * @param string $before the mask the value was stored under
+     * @param string $after the mask that replaces it
+     * @param string $value the stored value
+     * @param string $expected the value after the task
+     */
+    #[DataProvider('changed_mask_provider')]
+    public function test_a_literal_never_becomes_part_of_the_value(
+        string $before,
+        string $after,
+        string $value,
+        string $expected
+    ): void {
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'custom', 'mask' => $before]);
+        $user = $this->store($field, $value);
+
+        $this->define($field, ['preset' => 'custom', 'mask' => $after]);
+        ob_start();
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame($expected, $this->stored($field, $user));
+    }
+
+    /**
+     * A raw value that begins as the mask's literals is all its own: it gets them in front.
+     */
+    public function test_a_raw_value_that_begins_as_the_literals_is_rewritten(): void {
+        $this->resetAfterTest();
+        $pattern = ['preset' => 'custom', 'mask' => '+55 (99) 99999-9999', 'storeformat' => 'raw'];
+        $field = $this->create_field($pattern);
+        $user = $this->store($field, '55991234567');
+
+        $this->define($field, ['storeformat' => 'masked'] + $pattern);
+        ob_start();
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame('+55 (55) 99123-4567', $this->stored($field, $user));
     }
 
     /**
@@ -240,8 +301,9 @@ final class renormalise_values_test extends \advanced_testcase {
         $this->resetAfterTest();
         $field = $this->create_field(['preset' => 'cpf', 'storeformat' => 'raw']);
         $user = $this->store($field, '529.982.247-25');
+        $previous = (object) ['preset' => 'cpf'];
         $task = new renormalise_values();
-        $task->set_custom_data((object) ['fieldid' => $field->id]);
+        $task->set_custom_data((object) ['fieldid' => $field->id, 'previous' => $previous]);
 
         $CFG->lock_factory = refusing_lock_factory::class;
         refusing_lock_factory::$asked = [];
@@ -252,6 +314,7 @@ final class renormalise_values_test extends \advanced_testcase {
         $tasks = $this->queued();
         $this->assertCount(1, $tasks);
         $this->assertGreaterThan(time(), (int) reset($tasks)->get_next_run_time());
+        $this->assertEquals($previous, reset($tasks)->get_custom_data()->previous);
 
         // Control: with the lock free the same task rewrites.
         unset($CFG->lock_factory);
