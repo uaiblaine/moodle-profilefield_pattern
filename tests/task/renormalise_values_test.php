@@ -18,12 +18,14 @@ namespace profilefield_pattern\task;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use profilefield_pattern\local\config;
+use profilefield_pattern\refusing_lock_factory;
 
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
 require_once($CFG->dirroot . '/user/profile/definelib.php');
 require_once($CFG->dirroot . '/user/profile/field/pattern/define.class.php');
+require_once(__DIR__ . '/../fixtures/refusing_lock_factory.php');
 
 /**
  * Tests for the task that rewrites stored values after a settings change, and its queueing
@@ -64,14 +66,21 @@ final class renormalise_values_test extends \advanced_testcase {
     }
 
     /**
-     * The definition form data that saves a field with some pattern settings.
+     * Save a field's definition with some pattern settings, as the definition form does.
      *
      * @param \stdClass $field
      * @param array $pattern
-     * @return \stdClass
+     * @param array $columns other columns to change
+     * @return void
      */
-    private function definition(\stdClass $field, array $pattern): \stdClass {
-        return (object) ['id' => $field->id, 'defaultdata' => '', 'param1' => 30, 'param2' => 2048, 'pattern' => $pattern];
+    private function define(\stdClass $field, array $pattern, array $columns = []): void {
+        global $DB;
+        $data = $DB->get_record('user_info_field', ['id' => $field->id], '*', MUST_EXIST);
+        foreach ($columns as $name => $value) {
+            $data->$name = $value;
+        }
+        $data->pattern = $pattern;
+        (new \profile_define_pattern())->define_save($data);
     }
 
     /**
@@ -84,25 +93,171 @@ final class renormalise_values_test extends \advanced_testcase {
     }
 
     /**
+     * The stored value of a user.
+     *
+     * @param \stdClass $field
+     * @param int $userid
+     * @return string
+     */
+    private function stored(\stdClass $field, int $userid): string {
+        global $DB;
+        return $DB->get_field('user_info_data', 'data', ['fieldid' => $field->id, 'userid' => $userid], MUST_EXIST);
+    }
+
+    /**
      * Saving an existing field with changed pattern settings queues the task; unchanged settings
      * and a new field do not.
      */
     public function test_a_settings_change_queues_the_task(): void {
+        global $DB;
         $this->resetAfterTest();
         $field = $this->create_field(['preset' => 'cpf']);
-        $define = new \profile_define_pattern();
 
-        $define->define_save_preprocess($this->definition($field, ['preset' => 'cpf']));
+        $this->define($field, ['preset' => 'cpf'], ['name' => 'Renamed']);
         $this->assertSame([], $this->queued());
-        $new = $this->definition($field, ['preset' => 'cpf', 'storeformat' => 'raw']);
-        $new->id = 0;
-        $define->define_save_preprocess($new);
+        $new = clone $field;
+        unset($new->id);
+        $new->shortname = 'new';
+        $new->pattern = ['preset' => 'cpf', 'storeformat' => 'raw'];
+        (new \profile_define_pattern())->define_save($new);
+        $this->assertTrue($DB->record_exists('user_info_field', ['shortname' => 'new']));
         $this->assertSame([], $this->queued());
 
-        $define->define_save_preprocess($this->definition($field, ['preset' => 'cpf', 'storeformat' => 'raw']));
+        $this->define($field, ['preset' => 'cpf', 'storeformat' => 'raw']);
         $tasks = $this->queued();
         $this->assertCount(1, $tasks);
         $this->assertSame((int) $field->id, (int) reset($tasks)->get_custom_data()->fieldid);
+    }
+
+    /**
+     * Nothing is queued before the settings are saved: a cron that ran the task then would read the old ones.
+     */
+    public function test_the_task_is_not_queued_before_the_settings_are_saved(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf']);
+        $data = $DB->get_record('user_info_field', ['id' => $field->id], '*', MUST_EXIST);
+        $data->pattern = ['preset' => 'cpf', 'storeformat' => 'raw'];
+
+        $define = new \profile_define_pattern();
+        $define->define_save_preprocess(clone $data);
+        $this->assertSame(['preset' => 'cpf'], config::decode($DB->get_field('user_info_field', 'param3', ['id' => $field->id])));
+        $this->assertSame([], $this->queued());
+
+        // Control: the whole save queues it.
+        $define->define_save($data);
+        $this->assertCount(1, $this->queued());
+    }
+
+    /**
+     * Settings changed again while the task runs reach the stored values too.
+     */
+    public function test_a_change_made_while_the_task_runs_is_applied(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf']);
+        $first = $this->store($field, '529.982.247-25');
+        $second = $this->store($field, '111.444.777-35');
+
+        $this->define($field, ['preset' => 'cpf', 'storeformat' => 'raw']);
+        [$running] = array_values($this->queued());
+        $task = $this->hooked_task($field, fn() => $this->define($field, ['preset' => 'cpf', 'storeformat' => 'masked']));
+        ob_start();
+        $task->execute();
+        // The first task goes on with the settings it read, and then cron deletes it.
+        $this->assertSame('52998224725', $this->stored($field, $first));
+        $DB->delete_records('task_adhoc', ['id' => $running->get_id()]);
+
+        $this->assertCount(1, $this->queued(), 'The second change has a task of its own');
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame('529.982.247-25', $this->stored($field, $first));
+        $this->assertSame('111.444.777-35', $this->stored($field, $second));
+    }
+
+    /**
+     * A value saved after the task read the old one stays, a change of the case alone included.
+     */
+    public function test_a_value_saved_meanwhile_is_kept(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'custom', 'mask' => 'AA-99', 'storeformat' => 'raw']);
+        $first = $this->store($field, 'ab-12');
+        $second = $this->store($field, 'cd-34');
+        $case = $this->store($field, 'ef-56');
+
+        $task = $this->hooked_task($field, function () use ($DB, $field, $second, $case): void {
+            $DB->set_field('user_info_data', 'data', 'zz99', ['fieldid' => $field->id, 'userid' => $second]);
+            $DB->set_field('user_info_data', 'data', 'EF-56', ['fieldid' => $field->id, 'userid' => $case]);
+        });
+        $this->expectOutputRegex('/unless saved meanwhile/');
+        $task->execute();
+
+        $this->assertSame('zz99', $this->stored($field, $second));
+        $this->assertSame('EF-56', $this->stored($field, $case));
+        // Control: a value nobody saved is rewritten.
+        $this->assertSame('ab12', $this->stored($field, $first));
+    }
+
+    /**
+     * The task of a field, with another request's work done right before its first write.
+     *
+     * @param \stdClass $field
+     * @param callable $meanwhile
+     * @return renormalise_values
+     */
+    private function hooked_task(\stdClass $field, callable $meanwhile): renormalise_values {
+        $task = new class () extends renormalise_values {
+            /** @var callable|null Run once, before the first write. */
+            public $meanwhile;
+
+            /**
+             * Let the other request go first.
+             *
+             * @param int $id
+             * @param string $stored
+             * @param string $normalised
+             * @return void
+             */
+            protected function rewrite_value(int $id, string $stored, string $normalised): void {
+                if ($this->meanwhile) {
+                    ($this->meanwhile)();
+                    $this->meanwhile = null;
+                }
+                parent::rewrite_value($id, $stored, $normalised);
+            }
+        };
+        $task->meanwhile = $meanwhile;
+        $task->set_custom_data((object) ['fieldid' => $field->id]);
+        return $task;
+    }
+
+    /**
+     * A field another task is rewriting is left to it and tried again later.
+     */
+    public function test_a_field_being_rewritten_is_tried_again_later(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf', 'storeformat' => 'raw']);
+        $user = $this->store($field, '529.982.247-25');
+        $task = new renormalise_values();
+        $task->set_custom_data((object) ['fieldid' => $field->id]);
+
+        $CFG->lock_factory = refusing_lock_factory::class;
+        refusing_lock_factory::$asked = [];
+        ob_start();
+        $task->execute();
+        $this->assertSame([renormalise_values::LOCK_TYPE . '/' . $field->id], refusing_lock_factory::$asked);
+        $this->assertSame('529.982.247-25', $this->stored($field, $user));
+        $tasks = $this->queued();
+        $this->assertCount(1, $tasks);
+        $this->assertGreaterThan(time(), (int) reset($tasks)->get_next_run_time());
+
+        // Control: with the lock free the same task rewrites.
+        unset($CFG->lock_factory);
+        $task->execute();
+        ob_end_clean();
+        $this->assertSame('52998224725', $this->stored($field, $user));
     }
 
     /**
@@ -122,7 +277,7 @@ final class renormalise_values_test extends \advanced_testcase {
 
         $task = new renormalise_values();
         $task->set_custom_data((object) ['fieldid' => $field->id]);
-        $this->expectOutputRegex('/cpf: 1 values rewritten, 1 left as stored/');
+        $this->expectOutputRegex('/cpf: 1 values in another shape rewritten.* 1 left as stored/');
         $task->execute();
 
         $stored = fn(\stdClass $f, int $userid) =>

@@ -93,21 +93,34 @@ class profile_field_pattern extends profile_field_base {
      * Validate the typed value; uniqueness is checked on the value as it would be stored
      *
      * Called by the profile forms, the signup form and the upload users tool. A field locked for
-     * this user is not checked: the form froze it ({@see profile_field_base::edit_field_set_locked()},
-     * same condition) and submits the stored value, which may predate the current settings and
-     * which the user cannot change, so an error there would block every save of the profile.
+     * this user is not checked where the form froze it ({@see profile_field_base::edit_field_set_locked()},
+     * same condition): it submits the stored value, which may predate the current settings and
+     * which the user cannot change, so an error there would block every save of the profile. That
+     * covers "Add a new user" (user id -1), where it submits the default. The signup form and the
+     * upload users tool build the field for user 0 and never freeze it, so it is checked there.
      *
      * @param stdClass $usernew
      * @return array element name => error message
      */
     public function edit_validate_field($usernew) {
-        if ($this->is_locked() && !has_capability('moodle/user:update', context_system::instance())) {
+        if (
+            (int) $this->userid !== 0
+            && $this->is_locked()
+            && !has_capability('moodle/user:update', context_system::instance())
+        ) {
             return [];
         }
 
         $value = $usernew->{$this->inputname} ?? '';
-        if (!is_scalar($value) || trim((string) $value) === '') {
+        if (!is_scalar($value)) {
             return parent::edit_validate_field($usernew);
+        }
+        if (trim((string) $value) === '') {
+            // Blank input is stored as '', and core compares it as typed: on MySQL and MariaDB
+            // (PAD SPACE collations) '   ' equals every other user's empty value.
+            $blank = clone $usernew;
+            $blank->{$this->inputname} = '';
+            return parent::edit_validate_field($blank);
         }
 
         $config = $this->get_config();

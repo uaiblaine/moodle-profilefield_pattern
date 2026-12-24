@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed
+
+- **A field that is both locked and on the signup page is checked at signup.** Nothing freezes it there, yet it was
+  skipped as if it were frozen: an invalid value was dropped without an error and a value already in use was accepted
+  into a unique field. The upload users tool, run by somebody without `moodle/user:update`, now reports a value in use
+  too. Profile forms still leave a frozen field alone.
+- **The task that rewrites stored values after a settings change keeps what a user saved meanwhile**, instead of
+  putting back the value it had read.
+- **Settings changed again while that task runs reach the stored values**: every change queues its own task, after the
+  settings are saved, and one task at a time works on a field. A change of the character limit queues it too.
+- **A value of only spaces no longer fails a unique field on MySQL or MariaDB**, where it compares equal to the empty
+  value of other users.
+- With `customfield_pattern` 2026100501, a value that begins with the same digits as the mask's own literals
+  (`+55 (99) 99999-9999` and area code 51 or 55) is shown and saved again correctly.
+
 ### Changed
 
 - One branch per Moodle version: `MOODLE_501_STABLE`, `MOODLE_502_STABLE` and `MOODLE_503_STABLE`
