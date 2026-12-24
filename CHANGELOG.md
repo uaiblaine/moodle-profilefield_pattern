@@ -18,19 +18,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   settings are saved, and one task at a time works on a field. A change of the character limit queues it too.
 - **That task no longer takes a literal of an earlier mask for part of a value.** After `099999999` became
   `0999999999`, the stored `011112222` could be rewritten as `0011112222`; after `0(99) 9999-9999` became `(99) 99999-9999`, the next
-  change of any setting could turn `0(62) 4502-2464` into `(06) 24502-2464`. A value is now rewritten when
-  only its punctuation changes, or when the earlier settings that would store it exactly as it is all lead to the same new
-  value. Letters and digits of the mask are put in or taken out, never replaced: `2026/0123` stays as it is when `2026/9999`
-  becomes `2027/9999`. The earlier settings are remembered, in `param4` of the
-  field, while such a value is left, so correcting a wrong setting still rewrites what the wrong one left. A value that the
-  current mask shows unchanged, with all its letters and digits for typed characters, belongs to the current settings
-  (`2026/0123` after `2026/9999` became `9999/9999`). Text typed while the format was "None" is read as if it were
-  typed under the new mask.
+  change of any setting could turn `0(62) 4502-2464` into `(06) 24502-2464`. A value is now rewritten only when nothing people see
+  in it changes but what stands between its letters and digits: a year, a prefix or any other letter or digit of a mask is
+  never put into, taken out of or replaced in a stored value. A value that the new mask reads otherwise or rejects keeps its
+  old shape, and a unique field can then accept the same number written in the new one: for a new year, add the new mask beside
+  the old one (`2027/9999|2026/9999`). Changing the settings back brings the rewritten values back. Text typed while the format
+  was "None" gets the punctuation of the new mask.
 - **Saving a profile does not rewrite a value nobody touched**, which the current mask could read as another one when it
   was stored under an earlier mask.
 - **A value of only spaces no longer fails a unique field on MySQL or MariaDB**, where it compares equal to the empty
   value of other users.
-- With `customfield_pattern` 2026100501, a value that begins with the same digits as the mask's own literals
+- Requires `customfield_pattern` 2026100501: a value that begins with the same digits as the mask's own literals
   (`+55 (99) 99999-9999` and area code 51 or 55) is shown and saved again correctly.
 
 ### Changed
@@ -60,5 +58,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reported through `debugging()` at developer level, unless it is the stored value: a locked
   field's frozen form submits the stored value, which may predate the current settings, and saving
   that profile no longer leaves a developer trace.
-- Requires `customfield_pattern` 2026100500, its 5.3 branch, whose `api::element_type()` names the input
-  element.
+- Requires `customfield_pattern` 2026100501, from its 5.3 branch: `api::element_type()` names the input
+  element and `api::rewrite()` says what a stored value becomes.
