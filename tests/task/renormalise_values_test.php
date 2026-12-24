@@ -276,6 +276,26 @@ final class renormalise_values_test extends \advanced_testcase {
     }
 
     /**
+     * Without a format, a raw value stays as it is: the settings accept it, and say nothing about another shape.
+     */
+    public function test_a_raw_value_stays_when_the_format_is_removed(): void {
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf', 'storeformat' => 'raw']);
+        $user = $this->store($field, '52998224725');
+
+        $this->define($field, ['preset' => 'none', 'storeformat' => 'raw']);
+        ob_start();
+        $this->runAdhocTasks(renormalise_values::class);
+        $this->assertSame('52998224725', $this->stored($field, $user));
+
+        // Control: a format that stores another shape rewrites it.
+        $this->define($field, ['preset' => 'cpf', 'storeformat' => 'masked']);
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame('529.982.247-25', $this->stored($field, $user));
+    }
+
+    /**
      * A value the task left is not taken for another one when the profile is saved again.
      */
     public function test_a_value_left_as_stored_is_not_misread_by_the_next_save(): void {

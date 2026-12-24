@@ -111,7 +111,8 @@ restored); a deletion request deletes the user's values of every pattern field.
 Changing a field's format, mask, regular expression, storage format or character limit queues an adhoc
 task that rewrites the field's stored values in the new shape on the next cron run. A stored value the
 new settings reject, or would read other characters out of than the earlier ones did, and one a user saves
-while the task runs, is left as it is.
+while the task runs, is left as it is. So is every value they accept when the format is changed to "None": a field
+that stored typed characters only then shows them without punctuation.
 
 
 Troubleshooting
