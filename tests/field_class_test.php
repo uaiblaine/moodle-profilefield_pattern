@@ -510,6 +510,35 @@ final class field_class_test extends \advanced_testcase {
     }
 
     /**
+     * A user without a value gets the default stored when the form is saved with it.
+     */
+    public function test_an_untouched_default_is_stored(): void {
+        $this->resetAfterTest();
+        $this->create_field(['preset' => 'cpf', 'storeformat' => 'raw'], ['defaultdata' => self::CPF_RAW]);
+        $user = $this->getDataGenerator()->create_user();
+
+        $this->save((int) $user->id, self::CPF);
+        $this->assertSame(self::CPF_RAW, profile_user_record($user->id, false)->doc);
+    }
+
+    /**
+     * A default the settings came to reject is not stored, and a form frozen with it reports nothing.
+     */
+    public function test_a_frozen_default_the_settings_reject_is_silent(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'cpf'], ['defaultdata' => '529.982.247-26']);
+        $user = $this->getDataGenerator()->create_user();
+
+        $this->save((int) $user->id, '529.982.247-26');
+        $this->assertDebuggingNotCalled();
+        // Control: another rejected value is reported.
+        $this->save((int) $user->id, '111.111.111-11');
+        $this->assertDebuggingCalled();
+        $this->assertFalse($DB->record_exists('user_info_data', ['userid' => $user->id, 'fieldid' => $field->id]));
+    }
+
+    /**
      * A field whose param3 is damaged behaves as a field with no mask instead of failing.
      */
     public function test_damaged_param3_reads_as_no_mask(): void {

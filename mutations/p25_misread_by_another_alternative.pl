@@ -1,2 +1,2 @@
-# renormalise_values: the check reads the stored value again, not the value about to be written.
-s~api::format\(\$config, \$normalised\)~\$stored~s;
+# renormalise_values: the new shape is not read back, though another alternative may read it differently.
+s~return self::characters\(\$config, \$normalised\) === \$characters \? \$normalised : null;~return \$normalised;~s;

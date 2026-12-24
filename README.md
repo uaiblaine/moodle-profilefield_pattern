@@ -109,10 +109,12 @@ field, under the field's short name, with the field's name and description, as i
 restored); a deletion request deletes the user's values of every pattern field.
 
 Changing a field's format, mask, regular expression, storage format or character limit queues an adhoc
-task that rewrites the field's stored values in the new shape on the next cron run. A stored value the
-new settings reject, or would read other characters out of than the earlier ones did, and one a user saves
-while the task runs, is left as it is. So is every value they accept when the format is changed to "None": a field
-that stored typed characters only then shows them without punctuation.
+task that rewrites the field's stored values in the new shape on the next cron run. Only a value in one of the
+two shapes of the settings before the change, formatted or typed characters only, is rewritten. One the new
+settings reject, one an earlier change already left, and one a user saves while the task runs, is left as it is.
+So is every value the new settings accept when the format is changed to "None": a field that stored typed
+characters only then shows them without punctuation. When the format was "None" before, the new mask's own two
+shapes are the ones that are rewritten. Saving a profile with a value nobody touched does not rewrite it either.
 
 
 Troubleshooting
@@ -123,9 +125,9 @@ Troubleshooting
 - **The mask does not format while typing**: the JavaScript comes from `customfield_pattern`;
   rebuild or reinstall it. The server still normalises and validates the value on save.
 - **A value stored under an earlier mask shows unformatted, or is refused when the user saves the
-  profile again**: after a change of settings the adhoc task rewrites every value the new settings
-  accept (run cron, or `admin/cli/adhoc_task.php --execute`); a value they reject is shown as
-  stored and must be corrected on the next save of that profile, unless the field is locked.
+  profile again**: after a change of settings the adhoc task rewrites the values stored under the settings
+  before it that the new ones accept (run cron, or `admin/cli/adhoc_task.php --execute`); any other is shown
+  as stored, and one they reject must be corrected on the next save of that profile, unless the field is locked.
 
 
 Translations

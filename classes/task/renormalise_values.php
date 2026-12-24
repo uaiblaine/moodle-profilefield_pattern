@@ -31,8 +31,9 @@ use profilefield_pattern\local\config;
  * the settings it read before the change. The settings are read under a lock per field, so the last
  * task to run is the one that reads the last settings.
  *
- * A stored value may carry the literals of the mask it was stored under, and the current mask may read
- * one of them as a character of the value: such a value is left as it is too.
+ * A stored value may carry the literals of the mask it was stored under, and another mask may read one of
+ * them as a character of the value. So a value is rewritten only when it is one the settings before the
+ * change stored; one left behind by an earlier change is left again, until somebody corrects it.
  *
  * Custom data: `fieldid`, and `previous`, the settings before the change (absent in a task queued
  * by an earlier version).
@@ -122,54 +123,61 @@ class renormalise_values extends \core\task\adhoc_task {
         $rows->close();
 
         mtrace("Profile field {$field->shortname}: {$rewritten} values in another shape rewritten, unless saved meanwhile; " .
-            "{$rejected} left as stored because the current settings reject or misread them.");
+            "{$rejected} left as stored: the current settings reject them, or the previous ones did not store them.");
     }
 
     /**
      * A stored value in the shape the current settings store
      *
-     * Read as the previous settings showed it first: only they know that a raw value has no literals. Settings
-     * without a mask take any shape, so there the value is read as it is and keeps the one it has.
+     * A value the current settings would store as it is has nothing to change, whatever the previous ones read in it:
+     * it may have been saved after the change. Any other is taken apart by the settings it was stored under, and only
+     * its characters are put in the new shape. Without a mask in the current settings any shape is theirs.
      *
      * @param array $previous the configuration before the change
      * @param array $config the current configuration
      * @param string $stored the stored value
-     * @return string|null null when the current settings reject the value or misread it
+     * @return string|null null when the current settings reject the value, or it is not one the previous settings stored
      */
     private static function new_shape(array $previous, array $config, string $stored): ?string {
-        $readings = api::masks($config) ? [api::format($previous, $stored), $stored] : [$stored];
-        foreach ($readings as $value) {
-            if (api::validate($config, $value) !== null) {
-                continue;
-            }
-            $normalised = api::normalise($config, $value);
-            if (self::same_characters($previous, $config, $stored, $normalised)) {
-                return $normalised;
-            }
+        $shown = api::format($config, $stored);
+        $accepted = api::validate($config, $shown) === null;
+        if (!api::masks($config) || ($accepted && api::normalise($config, $shown) === $stored)) {
+            return $accepted ? $stored : null;
         }
-        return null;
+
+        $characters = self::characters(api::masks($previous) ? $previous : $config, $stored);
+        if ($characters === null) {
+            return null;
+        }
+        $shown = api::format(['storeformat' => 'raw'] + $config, $characters);
+        if (api::validate($config, $shown) !== null) {
+            return null;
+        }
+        $normalised = api::normalise($config, $shown);
+        // A mask with alternatives may read its own shape in another way.
+        return self::characters($config, $normalised) === $characters ? $normalised : null;
     }
 
     /**
-     * Whether the current settings take the same characters out of a stored value as the previous ones did
+     * The characters some settings store of a value, without the literals of their mask
      *
-     * Settings without a mask, and a value the previous mask does not take, leave nothing to compare with.
+     * Only a value in one of the two shapes the mask gives, formatted or typed characters only, was stored under it.
+     * Any other was stored under other settings, however well the mask can read it, and what it reads may be a
+     * literal of the earlier mask.
      *
-     * @param array $previous the configuration before the change
-     * @param array $config the current configuration
+     * @param array $config a configuration with a mask
      * @param string $stored the stored value
-     * @param string $normalised the value in the shape the current settings store
-     * @return bool
+     * @return string|null null when the settings did not store the value
      */
-    private static function same_characters(array $previous, array $config, string $stored, string $normalised): bool {
-        $raw = ['storeformat' => 'raw'];
-        $mask = $raw + array_intersect_key($previous, ['preset' => true, 'mask' => true]);
-        if (!api::masks($mask) || !api::masks($config) || api::validate($mask, $stored) !== null) {
-            return true;
+    private static function characters(array $config, string $stored): ?string {
+        $mask = array_intersect_key($config, ['preset' => true, 'mask' => true]);
+        $shown = api::format($config, $stored);
+        if (api::validate($mask, $shown) !== null) {
+            return null;
         }
-        // Shown under its own settings first: a raw value has no literals, whatever it begins with.
-        $before = api::normalise($raw + $previous, api::format($previous, $stored));
-        return strcasecmp($before, api::normalise($raw + $config, api::format($config, $normalised))) === 0;
+        $formatted = api::normalise($mask, $shown);
+        $characters = api::normalise(['storeformat' => 'raw'] + $mask, $formatted);
+        return in_array(strtoupper($stored), [strtoupper($formatted), strtoupper($characters)], true) ? $characters : null;
     }
 
     /**
