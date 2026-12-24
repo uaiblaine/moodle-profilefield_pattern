@@ -16,9 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   putting back the value it had read.
 - **Settings changed again while that task runs reach the stored values**: every change queues its own task, after the
   settings are saved, and one task at a time works on a field. A change of the character limit queues it too.
-- **That task leaves a value as it is when the new mask reads other characters out of it than the earlier one did.**
-  After `099999999` became `0999999999`, the stored `011112222` could be rewritten as `0011112222`. With
-  `customfield_pattern` 2026100501 the next save of the profile refuses that value too, instead of misreading it.
+- **That task rewrites only the values the settings before the change stored.** After `099999999` became `0999999999`,
+  the stored `011112222` could be rewritten as `0011112222`; after `0(99) 9999-9999` became `(99) 99999-9999`, the next
+  change of any setting could turn `0(62) 4502-2464` into `(06) 24502-2464`. Such a value now stays as it is.
+- **Saving a profile does not rewrite a value nobody touched**, which the current mask could read as another one when it
+  was stored under an earlier mask.
 - **A value of only spaces no longer fails a unique field on MySQL or MariaDB**, where it compares equal to the empty
   value of other users.
 - With `customfield_pattern` 2026100501, a value that begins with the same digits as the mask's own literals

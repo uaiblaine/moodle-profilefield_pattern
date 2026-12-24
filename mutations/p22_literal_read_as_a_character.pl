@@ -1,2 +1,2 @@
-# renormalise_values: a value the new mask reads other characters out of is rewritten.
-s~if \(self::same_characters\(\$previous, \$config, \$stored, \$normalised\)\) \{~if (true) {~s;
+# renormalise_values::characters(): a value the settings did not store is read by their mask.
+s~return in_array\(strtoupper\(\$stored\), \[.*?\], true\) \? \$characters : null;~return \$characters;~s;
