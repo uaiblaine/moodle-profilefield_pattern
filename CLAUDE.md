@@ -132,8 +132,12 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   tasks, and rewrites a value only when all of them that would store it exactly so ("Store as" included) read the same
   characters, the case aside (`*` changes it; `agreed()` alone compares). Do not guess in another way: accepting the other shape too, or the last settings only, was tried and
   each misread or stranded values (`06245022464` of `09999999999` fits `(99) 99999-9999`). A value the current
-  settings store as it is stays, and is settled only when no listed setting reads it differently. Settings without a
-  mask are kept while any value is unsettled and read both shapes of the current mask. New settings without a mask
+  settings store as it is stays, and is settled (`is_settled()`: no earlier settings are needed for it) when no listed
+  setting reads it differently, or when the current mask shows it unchanged and takes none of its letters or digits for a
+  literal: a widened mask redefines its values, or every later one that begins as the old literal would be stranded.
+  Both conditions are needed. Settings without a mask are kept while any value is unsettled; what they stored is read as if
+  typed now, whatever its punctuation, but where an earlier mask stores the value exactly so, only in the exact shapes of
+  the current mask, or a prefix read as a digit strands the values of that mask. New settings without a mask
   leave every value they accept. For the same reason `edit_save_data()` writes nothing when the stored value is handed
   back; `$hasstored` tells it from the default core puts in `$data`.
   customfield_pattern has the same task: a fix to one goes to the other.

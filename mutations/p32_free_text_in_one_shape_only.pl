@@ -1,2 +1,2 @@
-# renormalise_values: without a mask before the change, only the shape the new settings store is read.
-s~self::characters\(\$config, \$stored, true\)~self::characters(\$config, \$stored)~s;
+# renormalise_values: a value an earlier mask stores is not looked for in the other shape of the current one.
+s~\$readings \? \['masked', 'raw'\] : \[\]~\$readings ? null : []~s;
