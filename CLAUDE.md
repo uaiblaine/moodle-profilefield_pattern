@@ -128,7 +128,7 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   settings are saved, one task per change (a running one has read the earlier settings) under a lock
   per field. It writes only over the value it read. What a value becomes is `api::rewrite()`'s to say, from the replaced settings and
   those in force: only what stands between its letters and digits may change, and any other value stays as it is
-  (decided 2026-12-24; customfield_pattern's `CLAUDE.md` has the reasons, its `rewrite_test` the proof). Do not decide it here, nor remember
+  (decided 2026-12-24; customfield_pattern's `CLAUDE.md` has the reasons, its `rewrite_test` the proof), and `api::format()` shows a value left behind as stored. Do not decide it here, nor remember
   earlier settings. For the same reason `edit_save_data()` writes nothing when the stored value is handed
   back; `$hasstored` tells it from the default core puts in `$data`.
   customfield_pattern has the same task around the rule: a fix to the queue, the lock or the write goes to the other.
