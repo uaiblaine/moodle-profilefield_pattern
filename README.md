@@ -72,7 +72,7 @@ The signup form does not freeze it, so there it is checked like any other field.
 | Path | Checked |
 |---|---|
 | Profile forms, "Add a new user", signup (including `core_auth_signup_user`) | yes, with the error under the field |
-| Upload users (`tool_uploaduser`) | yes: a value the pattern rejects marks the row invalid in the preview and is not saved |
+| Upload users (`tool_uploaduser`) | yes: a value the pattern rejects marks the row invalid in the preview and is not saved. An upload reads every value as newly typed: leave out of the file a value shown in an earlier shape, or it is stored as the present mask reads it |
 | User web services (`core_user_create_users`, `core_user_update_users`) and authentication plugins that map external attributes (`auth_db`, `auth_ldap`, `auth_oauth2`) | not reported: core calls no validation there, so the field refuses to store a value the pattern rejects and keeps the one it had; with developer debugging on, the refusal is reported through `debugging()`. Uniqueness is not checked on these paths, as for every core field type |
 | `profile_save_custom_fields()` (authentication plugins' field mapping on `update_user_record()`) and direct writes to `user_info_data` | no: they bypass the field type entirely |
 
