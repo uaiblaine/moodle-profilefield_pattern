@@ -118,13 +118,20 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   refuses to write a value the pattern rejects (with a developer `debugging()`).
   `profile_save_custom_fields()` bypasses the field class entirely. The README's "Where values
   are and are not checked" table is the contract.
-- **A field locked for the user is not validated** (same condition as core's hard freeze): the
+- **A field locked for the user is not validated** (same condition as core's hard freeze), except for
+  user 0 (signup, upload users), where core never freezes it; "Add a new user" is id -1 and does: the
   form submits the stored value, which may predate the current settings. `edit_save_data()` keeps
   it without a `debugging()` because it is the stored value, not because the field is locked: the
   login sync (`update_user_record_by_id()`) writes locked fields as a user without
   `moodle/user:update`.
-- **A change of pattern settings queues `task\renormalise_values`**, which reads the settings when
-  it runs and leaves values the new settings reject as stored.
+- **A change of pattern settings queues `task\renormalise_values`** from `define_save()`, after the
+  settings are saved, one task per change (a running one has read the earlier settings) under a lock
+  per field. It writes only over the value it read. What a value becomes is `api::rewrite()`'s to say, from the replaced settings and
+  those in force: only what stands between its letters and digits may change, and any other value stays as it is
+  (decided 2026-12-24; customfield_pattern's `CLAUDE.md` has the reasons, its `rewrite_test` the proof), and `api::format()` shows a value left behind as stored. Do not decide it here, nor remember
+  earlier settings. For the same reason `edit_save_data()` writes nothing when the stored value is handed
+  back; `$hasstored` tells it from the default core puts in `$data`.
+  customfield_pattern has the same task around the rule: a fix to the queue, the lock or the write goes to the other.
 - **Shared constants and static helpers live in `classes/local/config.php`**, autoloaded, so the
   define and field classes (loaded by core through `require_once`) and the tests share one copy.
 
