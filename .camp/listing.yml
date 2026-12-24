@@ -17,7 +17,7 @@ description: |
     refuse a value the pattern rejects. Paths that core does not validate (web services, mapped
     authentication attributes) refuse to store such a value and keep the previous one.
 
-  Requires Moodle 5.3 and `customfield_pattern` 2026100500 or later (its 5.3 branch). No
+  Requires Moodle 5.3 and `customfield_pattern` 2026100501 or later (its 5.3 branch). No
   capabilities, no site settings and no external service. It owns no tables: the field's settings
   live in `user_info_field` and the values in `user_info_data`, which Moodle removes with the user
   or the field. The privacy provider exports and deletes a user's values of pattern fields.

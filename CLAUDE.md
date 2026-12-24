@@ -126,27 +126,12 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   `moodle/user:update`.
 - **A change of pattern settings queues `task\renormalise_values`** from `define_save()`, after the
   settings are saved, one task per change (a running one has read the earlier settings) under a lock
-  per field. It writes only over the value it read. `previous` alone is not enough: a value an earlier change left
-  behind belongs to older settings. So the task remembers every earlier setting that a value not settled yet may have
-  been stored under (JSON in `param4`, written by the task alone), adds the `previous` of its own and of the waiting
-  tasks, and rewrites a value only when all of them that would store it exactly so ("Store as" included) lead to the same new
-  value, the case aside (`*` changes it), or when only the punctuation between its groups changes, which needs no earlier
-  settings. Among the settings the results are compared (`agreed()`), not the
-  characters read: a narrowed mask (`+99` to `+55`) reads fewer and leads to the same value. `shape_of()` accepts a result
-  when people see the same groups of letters and digits, or when the current mask reads the same characters back and no literal was replaced
-  (`keeps_literals()`, by position: a year of the mask is part of the value people see). Do not guess in another way: accepting the other shape too, or the last settings only, was tried and
-  each misread or stranded values (`06245022464` of `09999999999` fits `(99) 99999-9999`). A value the current
-  settings store as it is stays, and is settled (`is_settled()`: no earlier settings are needed for it) when no listed
-  setting reads it differently, or when the current mask shows it unchanged and takes none of its letters or digits for a
-  literal: a widened mask redefines its values, or every later one that begins as the old literal would be stranded.
-  Both conditions are needed. Known limit: a literal widened and the storage format changed in one save strand the values
-  (README, "Troubleshooting"); reading what was shown as if typed now ends it, and the second condition with it, but turns the
-  case `0-62` of `several_changes_provider` into `062`, which is the owner's to decide. Settings without a mask are kept while any value is unsettled; what they stored is read as if
-  typed now, whatever its punctuation, but where an earlier mask stores the value exactly so, only in the exact shapes of
-  the current mask, or a prefix read as a digit strands the values of that mask. New settings without a mask
-  leave every value they accept. For the same reason `edit_save_data()` writes nothing when the stored value is handed
+  per field. It writes only over the value it read. What a value becomes is `api::rewrite()`'s to say, from the replaced settings and
+  those in force: only what stands between its letters and digits may change, and any other value stays as it is
+  (decided 2026-12-24; customfield_pattern's `CLAUDE.md` has the reasons, its `rewrite_test` the proof). Do not decide it here, nor remember
+  earlier settings. For the same reason `edit_save_data()` writes nothing when the stored value is handed
   back; `$hasstored` tells it from the default core puts in `$data`.
-  customfield_pattern has the same task: a fix to one goes to the other.
+  customfield_pattern has the same task around the rule: a fix to the queue, the lock or the write goes to the other.
 - **Shared constants and static helpers live in `classes/local/config.php`**, autoloaded, so the
   define and field classes (loaded by core through `require_once`) and the tests share one copy.
 

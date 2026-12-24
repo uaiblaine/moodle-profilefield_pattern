@@ -19,7 +19,7 @@ Requirements
 
 - Moodle 5.3 (branch `MOODLE_503_STABLE`, which `main` follows; releases `v5.3-rN`). Other Moodle versions have
   their own branches: `MOODLE_501_STABLE` (5.1), `MOODLE_502_STABLE` (5.2) and `MOODLE_503_STABLE` (5.3).
-- [customfield_pattern](https://github.com/uaiblaine/moodle-customfield_pattern) 2026100500 or later,
+- [customfield_pattern](https://github.com/uaiblaine/moodle-customfield_pattern) 2026100501 or later,
   from its branch for the same Moodle version (`MOODLE_503_STABLE`), installed at `/customfield/field/pattern`.
 
 
@@ -99,8 +99,7 @@ The plugin owns no database tables. It uses two core tables:
 - `user_info_field`: the field's settings, kept until an administrator deletes the field.
   `param1` holds the display size, `param2` the character limit (as for "Text input") and
   `param3` the pattern settings as a JSON object (format, mask, regular expression and its
-  message, storage format). `param4` holds, while values are left in an earlier shape, the format, mask and storage
-  format they may have been stored under; `param5` is unused.
+  message, storage format); `param4` and `param5` are unused.
 - `user_info_data`: one value per user and field, in `data`, as stored by "Store as". Core
   removes a user's values when the user is deleted, and every value of a field when the field is
   deleted.
@@ -112,57 +111,48 @@ restored); a deletion request deletes the user's values of every pattern field.
 Changing a field's format, mask, regular expression, storage format or character limit queues an adhoc
 task that rewrites the field's stored values in the new shape on the next cron run.
 
-A value carries no mark of the settings it was stored under, so the task remembers the earlier settings that some value
-may still be in the shape of. It rewrites a value in two cases:
+A change of settings never changes what a value says. **A stored value is rewritten only when nothing people see in it changes but
+what stands between its letters and digits** (upper and lower case aside, where the mask itself stores upper case):
 
-- only the punctuation between its groups of letters and digits changes (`2026/0123` becomes `2026-0123`);
-- it is exactly what some of those settings store, as "Store as" said, all of them lead to the same new value, upper or lower
-  case aside (`abc-1234`, stored under `AAA-9999`, becomes `ABC-1234` under `***-9999`), and people still see the same value.
+- `2026/0123` becomes `2026-0123` when `2026/9999` becomes `2026-9999`, and `+55 (11) 99123-4567` becomes `11991234567` when "Store as"
+  becomes "Typed characters only", which shows it as before;
+- a year, a prefix or any other letter or digit of the mask itself is never put into, taken out of or replaced in a stored
+  value: `2026/0123` stays as it is when `2026/9999` becomes `2027/9999`, `9999` or `9999/9999`, and `0123` when `9999` becomes
+  `2026/9999`;
+- a value stays as it is when the new mask reads other typed characters in it (`06245022464`, stored under `09999999999`, is not taken for
+  a number of `(99) 99999-9999`), when the new settings reject it, when another value of the old mask would get the same new shape, and
+  when the settings that were replaced are not the ones it was stored under;
+- text typed while the format was "None" gets the punctuation of the new mask when it fills it and has none of its own elsewhere:
+  `529 982 247 25` and `529982247-25` both become `529.982.247-25` under CPF. When the format becomes "None", every value stays: a field that
+  stored typed characters only then shows them without punctuation;
+- a value saved while the task runs is kept, and so is one nobody touched when the profile is saved.
 
-So a value that a wrong setting rejects is rewritten once the setting is corrected. Any other value is left as it is: one the
-new settings reject, one a user saves while the task runs, one no remembered settings store, and one they do not agree on
-(`06245022464`, stored under `09999999999`, is not taken for a number typed under `(99) 99999-9999`).
+Changing the settings back brings every rewritten value back, but for letters a mask stored in upper case and for text typed under
+"None", which keeps its new punctuation.
 
-**Letters and digits of the mask itself are put in or taken out of the stored values, never replaced.** After `2026/9999`
-became `2027/9999`, `2026/0123` stays as it is, and so does `+55 (11) 99123-4567` after the country code of the mask changed. The
-new mask rejects such a value: it is still shown, but the next save of its form asks for another. To keep the earlier values
-valid, add the new mask as an alternative (`2027/9999|2026/9999`) instead of replacing the old one. With "Store as" set to "Typed
-characters only" the letters and digits of the mask are not stored, so every value is shown with the new ones at once: create
-another field instead of changing the year or the prefix of such a mask.
-
-Earlier settings are forgotten once their values belong to the current ones. A value does when both read the same
-characters in it, and also when the current mask shows it unchanged and takes all its letters and digits for typed
-characters. So widening a mask redefines its values: once cron has run after `2026/9999` became `9999/9999`,
-`2026/0123` holds the characters `20260123`, and the next change of the punctuation or of "Store as" rewrites it like any other.
-
-Every value the new settings accept is left as it is when the format is changed to
-"None": a field that stored typed characters only then shows them without punctuation. When the format was "None" before,
-a value no earlier mask stored is read as if it were typed under the new mask now: `529 982 247 25` and `529982247-25` both become
-`529.982.247-25` under CPF. Saving a profile with a value nobody touched does not rewrite it either.
-
-Settings changed under a version older than 2026100501 are not remembered: "Troubleshooting" says how to repair the
-values they left.
+**A value that stays keeps its old shape, and a field marked unique can then accept the same number written in the new
+shape.** The value is still shown, but when the new mask rejects it the next save of its form asks for another. So for a new year, or a new
+prefix, add the new mask beside the old one (`2027/9999|2026/9999`) instead of replacing it: the earlier values stay valid
+and in use. With "Store as" set to "Typed characters only" the letters and digits of the mask are not stored, so every value is shown with the
+new ones at once: create another field instead of changing the year or the prefix of such a mask.
 
 
 Troubleshooting
 ---------------
 
 - **"Pattern" is missing from the profile field menu**: `customfield_pattern` is not installed
-  or is older than 2026100500 (its 5.3 branch).
+  or is older than 2026100501 (from its 5.3 branch).
 - **The mask does not format while typing**: the JavaScript comes from `customfield_pattern`;
   rebuild or reinstall it. The server still normalises and validates the value on save.
 - **A value stored under an earlier mask shows unformatted, or is refused when the user saves the
-  profile again**: after a change of settings the adhoc task rewrites the stored values that the new ones accept (run
-  cron, or `admin/cli/adhoc_task.php --execute`). When a setting was wrong, correct it and run cron again. Any other is
-  shown as stored, and one they reject must be corrected on the next save of that profile, unless the field is locked.
-- **Values keep an earlier shape after a mask changed twice before cron ran**: the masks may read different characters
-  in them. Go back to the mask that shows them right, run cron, change the mask again and run cron.
-- **Values keep an earlier shape after letters or digits of the mask became characters to type and "Store as" changed in the
-  same save** (`2026/9999` to `9999/9999`, stored as typed characters only from then on): the earlier mask does not read enough
-  characters in them, and a unique field accepts them again in the new shape. Change "Store as" back, run cron, change it again
-  and run cron. Better, save the two changes one at a time, with a cron run in between.
-- **Two users hold the same unique value in different shapes**: the settings were changed under a version that did not
-  remember them. Change "Store as", save, change it back and save, then run cron. Typing the value again is not enough:
+  profile again**: after a change of settings the adhoc task rewrites the stored values whose letters and digits stay the
+  same (run cron, or `admin/cli/adhoc_task.php --execute`). Any other is shown as stored, and one the new settings reject must be
+  corrected on the next save of that profile, unless the field is locked.
+- **Values keep an earlier shape after a change of settings**: "Data stored" says which values stay. When a setting was
+  wrong, or the mask changed twice, put back the settings the values were stored under, run cron, then make the right change and run
+  cron again.
+- **Two users hold the same unique value in different shapes**: the settings were changed under a version older than
+  2026100501. Change "Store as", save, change it back and save, then run cron. Typing the value again is not enough:
   the form shows it as it already is, and nothing is saved. Do not do this on a field whose mask changed under such a
   version, letters and digits included, before the values stored under the earlier mask are corrected: they could be
   rewritten as other values.
