@@ -237,6 +237,74 @@ final class renormalise_values_test extends \advanced_testcase {
     }
 
     /**
+     * A raw value under a mask without punctuation, and the values other settings make of it.
+     *
+     * @return array
+     */
+    public static function raw_without_punctuation_provider(): array {
+        return [
+            'stored masked from now on' => ['5599999999999', ['storeformat' => 'masked'], '5555119912345'],
+            'a mask two digits shorter' => ['5599999999999', ['mask' => '55999999999'], '55119912345'],
+            'an alternative that takes the first digits for its literals' => [
+                '99.999999999', ['storeformat' => 'masked', 'mask' => '5599999999999|55 999 999 999'], '55119912345',
+            ],
+            'control: an alternative with other literals' => [
+                '99.999999999', ['storeformat' => 'masked', 'mask' => '0099999999999|55 999 999 999'], '0055119912345',
+            ],
+        ];
+    }
+
+    /**
+     * The first digits of a raw value stay its own, also where the mask has no punctuation to tell them by.
+     *
+     * @param string $before the mask the value was stored under
+     * @param array $settings the settings that change
+     * @param string $expected the value after the task
+     */
+    #[DataProvider('raw_without_punctuation_provider')]
+    public function test_a_raw_value_without_punctuation(string $before, array $settings, string $expected): void {
+        $this->resetAfterTest();
+        $pattern = ['preset' => 'custom', 'mask' => $before, 'storeformat' => 'raw'];
+        $field = $this->create_field($pattern);
+        $user = $this->store($field, '55119912345');
+
+        $this->define($field, $settings + $pattern);
+        ob_start();
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame($expected, $this->stored($field, $user));
+    }
+
+    /**
+     * A value the task left is not taken for another one when the profile is saved again.
+     */
+    public function test_a_value_left_as_stored_is_not_misread_by_the_next_save(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $field = $this->create_field(['preset' => 'custom', 'mask' => '099999999']);
+        $userid = $this->store($field, '011112222');
+        $this->define($field, ['preset' => 'custom', 'mask' => '0999999999']);
+        ob_start();
+        $this->runAdhocTasks(renormalise_values::class);
+        ob_end_clean();
+        $this->assertSame('011112222', $this->stored($field, $userid));
+
+        // The form sends back the value it was given.
+        $user = (object) ['id' => $userid];
+        profile_load_data($user);
+        $this->assertSame('011112222', $user->profile_field_cpf);
+        $this->assertArrayHasKey('profile_field_cpf', profile_validation($user, []));
+        profile_save_data($user);
+        $this->assertSame('011112222', $this->stored($field, $userid));
+
+        // Control: the number typed whole, with its new digit.
+        $user->profile_field_cpf = '0911112222';
+        $this->assertSame([], profile_validation($user, []));
+        profile_save_data($user);
+        $this->assertSame('0911112222', $this->stored($field, $userid));
+    }
+
+    /**
      * A value saved after the task read the old one stays, a change of the case alone included.
      */
     public function test_a_value_saved_meanwhile_is_kept(): void {
