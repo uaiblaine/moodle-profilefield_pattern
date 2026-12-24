@@ -99,7 +99,8 @@ The plugin owns no database tables. It uses two core tables:
 - `user_info_field`: the field's settings, kept until an administrator deletes the field.
   `param1` holds the display size, `param2` the character limit (as for "Text input") and
   `param3` the pattern settings as a JSON object (format, mask, regular expression and its
-  message, storage format); `param4` and `param5` are unused.
+  message, storage format). `param4` holds, while values are left in an earlier shape, the format, mask and storage
+  format they may have been stored under; `param5` is unused.
 - `user_info_data`: one value per user and field, in `data`, as stored by "Store as". Core
   removes a user's values when the user is deleted, and every value of a field when the field is
   deleted.
@@ -109,18 +110,19 @@ field, under the field's short name, with the field's name and description, as i
 restored); a deletion request deletes the user's values of every pattern field.
 
 Changing a field's format, mask, regular expression, storage format or character limit queues an adhoc
-task that rewrites the field's stored values in the new shape on the next cron run. Only a value in the shape the
-settings before the change stored, as "Store as" said, is rewritten. One the new settings reject, one an earlier
-change already left, and one a user saves while the task runs, is left as it is. So is every value the new
-settings accept when the format is changed to "None": a field that stored typed characters only then shows them
-without punctuation. When the format was "None" before, both shapes of the new mask are rewritten. Saving a
-profile with a value nobody touched does not rewrite it either.
+task that rewrites the field's stored values in the new shape on the next cron run.
 
-A value an earlier change left behind is protected only while the field stores formatted values. Once the field
-stores typed characters only, or has the format "None", such a value cannot be told from one typed there: when it
-has as many characters as the mask takes, the next change reads its old literals as part of it (`06245022464`,
-stored under `09999999999`, becomes `(06) 24502-2464` under `(99) 99999-9999`). Correct the values left behind
-before such a change.
+A value carries no mark of the settings it was stored under, so the task remembers the earlier settings that some value
+may still be in the shape of. It rewrites a value only when it is exactly what some of them store, as "Store as" said, and
+they all read the same characters in it. So a value that a wrong setting rejects is rewritten once the setting is
+corrected. Any other value is left as it is: one the new settings reject, one a user saves while the task runs, one no
+remembered settings store, and one they or the current settings read differently (`06245022464`, stored under `09999999999`, is not
+taken for a number typed under `(99) 99999-9999`). So is every value the new settings accept when the format is changed to
+"None": a field that stored typed characters only then shows them without punctuation. When the format was "None" before,
+both shapes of the new mask are rewritten. Saving a profile with a value nobody touched does not rewrite it either.
+
+Settings changed under a version older than 2026100501 are not remembered: "Troubleshooting" says how to repair the
+values they left.
 
 
 Troubleshooting
@@ -131,9 +133,14 @@ Troubleshooting
 - **The mask does not format while typing**: the JavaScript comes from `customfield_pattern`;
   rebuild or reinstall it. The server still normalises and validates the value on save.
 - **A value stored under an earlier mask shows unformatted, or is refused when the user saves the
-  profile again**: after a change of settings the adhoc task rewrites the values stored under the settings
-  before it that the new ones accept (run cron, or `admin/cli/adhoc_task.php --execute`); any other is shown
-  as stored, and one they reject must be corrected on the next save of that profile, unless the field is locked.
+  profile again**: after a change of settings the adhoc task rewrites the stored values that the new ones accept (run
+  cron, or `admin/cli/adhoc_task.php --execute`). When a setting was wrong, correct it and run cron again. Any other is
+  shown as stored, and one they reject must be corrected on the next save of that profile, unless the field is locked.
+- **Two users hold the same unique value in different shapes**: the settings were changed under a version that did not
+  remember them. Change "Store as", save, change it back and save, then run cron. Typing the value again is not enough:
+  the form shows it as it already is, and nothing is saved. Do not do this on a field whose mask changed under such a
+  version, letters and digits included, before the values stored under the earlier mask are corrected: they could be
+  rewritten as other values.
 
 
 Translations

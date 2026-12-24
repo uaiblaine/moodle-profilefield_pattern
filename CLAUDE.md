@@ -126,12 +126,16 @@ bumps its own counter. The rule and its consequences for upgrade steps are in th
   `moodle/user:update`.
 - **A change of pattern settings queues `task\renormalise_values`** from `define_save()`, after the
   settings are saved, one task per change (a running one has read the earlier settings) under a lock
-  per field. It writes only over the value it read, and rewrites only one that is exactly what the settings before
-  the change store (`previous` in the custom data, its storage format included): one an earlier change left behind
-  carries literals of an older mask, and its bare digits may fit the next one. Both shapes are taken only when
-  `previous` has no mask. Known limit: under raw storage or no mask a value left behind looks like a typed one. New
-  settings without a mask leave every value they accept. For the same reason `edit_save_data()` writes nothing when
-  the stored value is handed back; `$hasstored` tells it from the default core puts in `$data`.
+  per field. It writes only over the value it read. `previous` alone is not enough: a value an earlier change left
+  behind belongs to older settings. So the task remembers every earlier setting that a value not settled yet may have
+  been stored under (JSON in `param4`, written by the task alone), adds the `previous` of its own and of the waiting
+  tasks, and rewrites a value only when all of them that would store it exactly so ("Store as" included) read the same
+  characters. Do not guess in another way: accepting the other shape too, or the last settings only, was tried and
+  each misread or stranded values (`06245022464` of `09999999999` fits `(99) 99999-9999`). A value the current
+  settings store as it is stays, and is settled only when no listed setting reads it differently. Settings without a
+  mask are kept while any value is unsettled and read both shapes of the current mask. New settings without a mask
+  leave every value they accept. For the same reason `edit_save_data()` writes nothing when the stored value is handed
+  back; `$hasstored` tells it from the default core puts in `$data`.
   customfield_pattern has the same task: a fix to one goes to the other.
 - **Shared constants and static helpers live in `classes/local/config.php`**, autoloaded, so the
   define and field classes (loaded by core through `require_once`) and the tests share one copy.
