@@ -283,6 +283,16 @@ final class renormalise_values_test extends \advanced_testcase {
             'two masks that read it alike but for the case' => [
                 '**-99', [[['mask' => 'AA-99'], ['mask' => 'AA99']]], 'ab-12', 'ab12',
             ],
+            'a mask that stores upper case where the earlier one kept the case' => [
+                'AAA-9999', [[['mask' => '***-9999']]], 'abc-1234', 'ABC-1234',
+            ],
+            'the same, typed characters only from now on' => [
+                'AAA-9999', [[['mask' => '***-9999', 'storeformat' => 'raw']]], 'abc-1234', 'ABC1234',
+            ],
+            'the same, the format removed in between' => [
+                'AAA-9999', [[['preset' => 'none']], [['preset' => 'custom', 'mask' => '***-9999']]], 'abc-1234', 'ABC-1234',
+            ],
+            'control: a mask that keeps the case too' => ['AAA-9999', [[['mask' => 'AAA 9999']]], 'abc-1234', 'abc 1234'],
             'a value the new mask stores as it is' => ['0999', [[['mask' => '9999|999']]], '0123', '0123'],
             'control: two masks that take the same characters' => [
                 $old, [[['mask' => '0-99-9999-9999']], [['mask' => '99 9999 9999']]], $left, '62 4502 2464',
