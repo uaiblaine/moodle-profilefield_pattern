@@ -128,7 +128,8 @@ class renormalise_values extends \core\task\adhoc_task {
     /**
      * A stored value in the shape the current settings store
      *
-     * Read as the previous settings showed it first: only they know that a raw value has no literals.
+     * Read as the previous settings showed it first: only they know that a raw value has no literals. Settings
+     * without a mask take any shape, so there the value is read as it is and keeps the one it has.
      *
      * @param array $previous the configuration before the change
      * @param array $config the current configuration
@@ -136,7 +137,8 @@ class renormalise_values extends \core\task\adhoc_task {
      * @return string|null null when the current settings reject the value or misread it
      */
     private static function new_shape(array $previous, array $config, string $stored): ?string {
-        foreach ([api::format($previous, $stored), $stored] as $value) {
+        $readings = api::masks($config) ? [api::format($previous, $stored), $stored] : [$stored];
+        foreach ($readings as $value) {
             if (api::validate($config, $value) !== null) {
                 continue;
             }
