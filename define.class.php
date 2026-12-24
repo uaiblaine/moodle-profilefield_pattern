@@ -178,8 +178,9 @@ class profile_define_pattern extends profile_define_base {
             return;
         }
         $after = $DB->get_record('user_info_field', ['id' => $before->id], '*', MUST_EXIST);
-        if (config::from_field($before) !== config::from_field($after)) {
-            renormalise_values::queue((int) $before->id);
+        $previous = config::from_field($before);
+        if ($previous !== config::from_field($after)) {
+            renormalise_values::queue((int) $before->id, $previous);
         }
     }
 
