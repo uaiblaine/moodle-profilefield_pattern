@@ -245,6 +245,32 @@ final class renormalise_values_test extends \advanced_testcase {
     }
 
     /**
+     * "Typed characters only" does not show a value left behind as another one, nor does the next change store that one.
+     */
+    public function test_a_value_left_behind_is_shown_as_stored(): void {
+        $this->resetAfterTest();
+        $field = $this->create_field(['preset' => 'custom', 'mask' => '0(99) 9999']);
+        $user = $this->store($field, '0(62) 4502');
+        $shown = fn(): string => (new \profile_field_pattern((int) $field->id, $user))->display_data();
+        $wrong = ['preset' => 'custom', 'mask' => '(99) 99999'];
+        ob_start();
+        foreach (['raw', 'masked', 'raw'] as $storeformat) {
+            $this->define($field, $wrong + ['storeformat' => $storeformat]);
+            $this->runAdhocTasks(renormalise_values::class);
+            $this->assertSame('0(62) 4502', $this->stored($field, $user), $storeformat);
+            $this->assertSame('0(62) 4502', $shown(), $storeformat);
+        }
+        // Control: the settings that stored it, then their own typed characters.
+        foreach (['masked' => '0(62) 4502', 'raw' => '624502'] as $storeformat => $expected) {
+            $this->define($field, ['preset' => 'custom', 'mask' => '0(99) 9999', 'storeformat' => $storeformat]);
+            $this->runAdhocTasks(renormalise_values::class);
+            $this->assertSame($expected, $this->stored($field, $user), $storeformat);
+            $this->assertSame('0(62) 4502', $shown(), $storeformat);
+        }
+        ob_end_clean();
+    }
+
+    /**
      * A new year in the mask leaves the values of the last one, so a unique field takes the same number again.
      */
     public function test_a_value_with_another_year_is_not_in_use(): void {

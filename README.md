@@ -122,6 +122,8 @@ what stands between its letters and digits** (upper and lower case aside, where 
 - a value stays as it is when the new mask reads other typed characters in it (`06245022464`, stored under `09999999999`, is not taken for
   a number of `(99) 99999-9999`), when the new settings reject it, when another value of the old mask would get the same new shape, and
   when the settings that were replaced are not the ones it was stored under;
+- a value left behind with its punctuation is shown as stored, also when "Store as" is "Typed characters only", wherever the mask would
+  group it in another way or add letters or digits to it: `0(62) 4502-2464` is not shown as `(06) 24502-2464`, nor stored so by a later change;
 - text typed while the format was "None" gets the punctuation of the new mask when it fills it and has none of its own elsewhere:
   `529 982 247 25` and `529982247-25` both become `529.982.247-25` under CPF. When the format becomes "None", every value stays: a field that
   stored typed characters only then shows them without punctuation;
@@ -133,8 +135,10 @@ Changing the settings back brings every rewritten value back, but for letters a 
 **A value that stays keeps its old shape, and a field marked unique can then accept the same number written in the new
 shape.** The value is still shown, but when the new mask rejects it the next save of its form asks for another. So for a new year, or a new
 prefix, add the new mask beside the old one (`2027/9999|2026/9999`) instead of replacing it: the earlier values stay valid
-and in use. With "Store as" set to "Typed characters only" the letters and digits of the mask are not stored, so every value is shown with the
-new ones at once: create another field instead of changing the year or the prefix of such a mask.
+and in use. With "Store as" set to "Typed characters only" the letters and digits of the mask are not stored, so a value
+without punctuation is shown as the mask in force reads it, with the new ones at once, and a later change to the formatted storage writes
+that. This includes a value left behind that never had punctuation (`06245022464`), which nothing tells from typed characters. Create another
+field instead of changing the letters and digits of such a mask.
 
 
 Troubleshooting
