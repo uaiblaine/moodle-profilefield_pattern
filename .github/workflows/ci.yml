@@ -45,7 +45,7 @@ jobs:
   # the job installs the branch of its own version.
   ci-502:
     name: Moodle 5.02
-    uses: uaiblaine/moodle-workflows/.github/workflows/moodle-plugin-ci.yml@2019f27fc81178fecdd698ccb198ede008eeed7d # main 2026-12-06
+    uses: uaiblaine/moodle-workflows/.github/workflows/moodle-plugin-ci.yml@5916d5cea0b75e342377f2d56d112a49d23fab24 # main 2026-12-25
     with:
       runner: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '' }}
       moodle-core-branch: MOODLE_502_STABLE
